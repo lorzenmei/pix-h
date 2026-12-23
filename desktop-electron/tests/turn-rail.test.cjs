@@ -25,8 +25,9 @@ if (process.versions.electron) {
     fs.writeFileSync(page, '<!doctype html><meta charset="UTF-8"><link rel="stylesheet" href="turn-rail-fixture.css">' +
       '<div id="root"></div><script src="turn-rail-fixture.js" defer></script>')
     await app.whenReady()
+    // Keep compositor frames flowing on runners without a visible Windows desktop.
     const window = new BrowserWindow({ width: 760, height: 600, show: false,
-      webPreferences: { backgroundThrottling: false, preload: path.resolve(__dirname, '../preload.cjs') } })
+      webPreferences: { offscreen: true, backgroundThrottling: false, preload: path.resolve(__dirname, '../preload.cjs') } })
     const wc = window.webContents
     const saves = []
     installSummaryExport({
