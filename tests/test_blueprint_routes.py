@@ -34,6 +34,9 @@ class BlueprintRoutesTest(unittest.IsolatedAsyncioTestCase):
             PI_AGENT_DIR=agent, SESSIONS_DIR=agent / 'sessions', SETTINGS_FILE=agent / 'settings.json',
             _PIX_CFG_CACHE=None,
         ))
+        # A cold price cache would start a network thread that outlives the test server
+        # and can trip the next suite's strict no-network guard.
+        self.enterContext(patch('pricing.refresh_remote_prices_async', return_value=None))
         self.enterContext(patch('dsh_compat.list_dsh_adaptation_models', return_value=[]))
         self.enterContext(patch('dsh_compat.list_dsh_plugins', return_value=[]))
         self.enterContext(patch('dsh_web_plugins.WebPluginRegistry.ensure_builtins', return_value=[]))

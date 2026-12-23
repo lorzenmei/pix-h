@@ -10,6 +10,8 @@ if (process.versions.electron) {
   const profile = process.env.PIX_TURN_RAIL_PROFILE
   app.setName('Pix Turn Rail Fixture')
   app.commandLine.appendSwitch('disable-background-networking')
+  // Windows Server can disable Chromium's scroll animator independently of matchMedia.
+  app.commandLine.appendSwitch('enable-smooth-scrolling')
   app.setPath('userData', profile)
   app.setPath('sessionData', profile)
   const timer = setTimeout(() => app.exit(1), 30_000)
@@ -79,6 +81,7 @@ if (process.versions.electron) {
     await js('key("ArrowDown")')
     await until('document.activeElement === tick("hist-u1") && preview()?.textContent.includes("Final answer 1")')
     await js('key("Home")')
+    assert.equal(await js('matchMedia("(prefers-reduced-motion: reduce)").matches'), false)
     const [before, immediate] = await js('(() => { const before = scroll.scrollTop; tick("hist-u0").click(); return [before, scroll.scrollTop] })()')
     assert.ok(before > 1000 && immediate === before, `expected a smooth jump: ${before}, ${immediate}`)
     await until('active() === "hist-u0" && scroll.scrollTop <= 1')

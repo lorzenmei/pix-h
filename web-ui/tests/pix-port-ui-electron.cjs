@@ -121,7 +121,16 @@ async function run() {
     webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false },
   })
   splash.destroy()
-  const js = s => win.webContents.executeJavaScript(s)
+  // Renderer exceptions can otherwise lose the calling fixture line across IPC.
+  const js = async s => {
+    const caller = new Error('Renderer evaluation failed')
+    try {
+      return await win.webContents.executeJavaScript(s)
+    } catch (cause) {
+      caller.cause = cause
+      throw caller
+    }
+  }
   try {
     await win.loadURL(origin)
     // This hidden window must accept keyboard and pointer input without a desktop session.
@@ -221,8 +230,12 @@ async function run() {
     await js(`Array.from(document.querySelectorAll('.pix-ctx-menu button')).find(b => b.querySelector('span')?.textContent === '粘贴为纯文本').click()`)
     await until(async () => await draft() === pathText, 'plain-text paste inserts the path unchanged')
     assert.equal(await js(`Boolean(${chip})`), false)
-    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return', modifiers: ['shift'] })
-    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return', modifiers: ['shift'] })
+    // Dispatch through Chromium: a hidden native window cannot own OS keyboard focus.
+    for (const type of ['rawKeyDown', 'keyUp']) {
+      await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
+        type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 8,
+      })
+    }
     await until(async () => await draft() === pathText + '\n', 'Shift+Enter inserts a newline')
     await setDraft('')
 
@@ -268,8 +281,8 @@ async function run() {
         const r = ${input}.getBoundingClientRect();
         return { x: Math.round(r.left + 6), y: Math.round(r.top + 10) };
       })()`)
-      for (const type of ['mouseDown', 'mouseUp']) {
-        win.webContents.sendInputEvent({ type, ...point, button: 'left', clickCount: 1 })
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 })
       }
       await until(() => js(`document.activeElement === ${input} && getSelection().isCollapsed && ${input}.contains(getSelection().anchorNode)`), 'visible editor focused with a collapsed selection')
       const style = await js(`(() => {
@@ -316,7 +329,10 @@ async function run() {
     await js('Array.from(document.querySelectorAll(".advisor-scope-btn")).find(b => b.textContent.includes("仅选中工程")).click()')
     await until(() => advisorPatch?.scope === 'selected', 'advisor scope changed')
     assert.deepEqual(advisorPatch, { scope: 'selected', projects: ['__projectless__'] })
-    await js('Array.from(document.querySelectorAll(".advisor-project")).find(label => label.textContent.includes("Fixture repo")).querySelector("input").click()')
+    // The mock receives the POST before React renders and enables the new controls.
+    const repoCheckbox = 'Array.from(document.querySelectorAll(".advisor-project")).find(label => label.textContent.includes("Fixture repo"))?.querySelector("input")'
+    await until(() => js(`(${repoCheckbox})?.disabled === false`), 'advisor project checkbox ready')
+    await js(`(${repoCheckbox}).click()`)
     await until(() => Array.isArray(advisorPatch?.projects) && advisorPatch.projects.includes('C:/repo'), 'project added to advisor scope')
     assert.deepEqual(advisorPatch.projects, ['__projectless__', 'C:/repo'])
     await js(`document.querySelector('.advisor-pop').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 from pathlib import Path
@@ -33,7 +34,8 @@ class PortedCapabilitiesTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        self._root = Path(self._tmp.name)
+        self._root = Path(self._tmp.name).resolve()
+        self.enterContext(patch('pricing.refresh_remote_prices_async', return_value=None))
         self._orig_pix = config_store.PIX_DIR
         self._orig_agent = config_store.PI_AGENT_DIR
         self._orig_cfg = config_store.PIX_CONFIG_FILE
@@ -139,12 +141,32 @@ class PortedCapabilitiesTests(unittest.TestCase):
                 self.assertIn("archived", names)
                 self.assertIn("sync-codex", names)
 
-                # 3. UML render route
-                r = await cli.post("/api/uml/render", json={"lang": "mermaid", "code": "flowchart LR\n  A --> B"})
+                # 3. The browser renderer returns PNG. Always exercise the SVG fallback
+                # separately, even on Windows hosts with Edge installed.
+                diagram = {"lang": "mermaid", "code": "flowchart LR\n  A --> B"}
+                with patch("mermaid_engine.render_mermaid_to_png", return_value=False) as renderer:
+                    r = await cli.post("/api/uml/render", json=diagram)
+                renderer.assert_called_once()
                 self.assertEqual(r.status, 200)
                 uml_res = await r.json()
                 self.assertTrue(uml_res["ok"])
                 self.assertIn("<svg", uml_res["svg"])
+                self.assertEqual(uml_res["data_uri"], "data:image/svg+xml;base64," +
+                                 base64.b64encode(uml_res["svg"].encode()).decode())
+
+                r = await cli.post("/api/uml/render", json=diagram)
+                self.assertEqual(r.status, 200)
+                native = await r.json()
+                if native.get("kind") == "mermaid":
+                    self.assertTrue(native["ok"])
+                    self.assertEqual(native["svg"], "")
+                    prefix, encoded = native["data_uri"].split(",", 1)
+                    self.assertEqual(prefix, "data:image/png;base64")
+                    png = base64.b64decode(encoded, validate=True)
+                    self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
+                    self.assertGreater(len(png), 64)
+                else:
+                    self.assertEqual(native, uml_res)
 
                 # 4. Session archive, list archived, unarchive, fork, export
                 r = await cli.post("/api/session/archive", json={"file": str(sf), "archived": True})

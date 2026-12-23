@@ -68,8 +68,12 @@ async function run() {
     await win.loadURL(`http://127.0.0.1:${server.address().port}`)
     await until(`document.querySelector('${layer} img')?.naturalWidth === 8`)
     assert.equal(await js(`!!document.querySelector('.right-sidebar')`), false, 'loaded without opening settings')
-    const [blue, green, red] = (await win.webContents.capturePage({ x: 420, y: 260, width: 1, height: 1 })).toBitmap()
-    assert.ok(red > 150 && green < 90 && blue < 90, `wallpaper visible under center pane: ${[red, green, blue]}`)
+    // naturalWidth can be available before the compositor has painted the image.
+    await until(async () => {
+      const frame = await win.webContents.capturePage({ x: 420, y: 260, width: 1, height: 1 })
+      const [blue, green, red] = frame.toBitmap()
+      return red > 150 && green < 90 && blue < 90
+    }, 'wallpaper visible under center pane')
     await click('#toggle-panel')
     await until(`!!document.querySelector('.right-tab svg')`)
     await js(`(() => {
