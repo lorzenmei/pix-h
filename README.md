@@ -12,7 +12,7 @@
 ![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)
 [![CI](https://github.com/lorzenmei/pix-h/actions/workflows/ci.yml/badge.svg)](https://github.com/lorzenmei/pix-h/actions/workflows/ci.yml)
 [![Stars](https://img.shields.io/github/stars/lorzenmei/pix-h)](https://github.com/lorzenmei/pix-h/stargazers)
-[![License](https://img.shields.io/badge/License-Community%201.0-orange)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
 **简体中文** · [English](README_EN.md)
 
@@ -24,21 +24,11 @@ Pix-H 将 [Pi Coding Agent](https://www.npmjs.com/package/@earendil-works/pi-cod
 
 **V0.9.95 正在准备首次社区发布。** 目前推荐[从源码启动](#从源码启动)。Windows 便携包通过审核后，将在 [GitHub Releases](https://github.com/lorzenmei/pix-h/releases) 与校验文件一同提供。
 
-> **当前采用的授权模式 · Pix-H Community License 1.0**
+> **开源许可 · [MIT License](LICENSE)**
 >
-> 你可以免费使用 Pix-H 完成商业工作。若要将 Pix-H 本身或其衍生版本作为商业产品或服务对外提供，则须事先获得书面授权。
+> 你可以使用、修改、分发和销售 Pix-H，也可以将其集成到商业产品或提供收费服务，无需另行取得 Pix-H 的商业授权。分发软件副本或实质性部分时，请保留版权声明及 MIT 许可声明。
 >
-> - 🟢 个人使用免费。
-> - 🟢 企业内部使用免费。
-> - 🟢 允许使用 Pix-H 从事商业工作。
-> - 🟢 允许开发和销售独立插件。
-> - 🟢 允许按许可证条款进行非商业二次开发和分发。
-> - 🔴 未经授权不得换皮销售。
-> - 🔴 未经授权不得商业再分发。
-> - 🔴 未经授权不得将 Pix-H 集成至对外提供的商业产品。
-> - 🔴 未经授权不得将 Pix-H 作为收费 SaaS 服务提供。
->
-> 以上为授权摘要。完整条款见[英文许可证](LICENSE)和[中文译文](LICENSE_CN.md)。
+> [第三方组件](THIRD_PARTY_NOTICES.md)适用各自的许可。使用外部模型或服务可能产生费用。
 
 ## 产品预览
 
@@ -120,4 +110,4 @@ Pix-H 目前由 [lorzenmei](https://github.com/lorzenmei) 独立维护，负责�
 
 ## 许可证
 
-[Pix-H Community License 1.0（英文原文）](LICENSE) · [中文译文](LICENSE_CN.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
+[MIT License（英文原文）](LICENSE) · [中文译文](LICENSE_CN.md) · [第三方声明](THIRD_PARTY_NOTICES.md)

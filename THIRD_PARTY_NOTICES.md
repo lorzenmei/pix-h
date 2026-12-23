@@ -2,6 +2,8 @@
 
 **适用范围：V0.9.95 社区版打包策略。二进制分发核查尚未通过。**
 
+Pix-H 自有代码采用 [MIT License](LICENSE)（[中文参考译文](LICENSE_CN.md)）。这不改变第三方代码、素材和服务的许可，也不表示已取得第三方品牌授权。下文的历史记录按当时的版本和许可理解。
+
 ## V0.9.95 的交付边界
 
 - 默认安装清单不再要求 PyMuPDF、imageio-ffmpeg。社区构建不从开发机或旧的 `assets/bin/` 采集独立 FFmpeg，不随包提供 PyMuPDF 或 MuPDF 原生库。使用者可按[可选依赖说明](docs/installation.md)评估另装。外置不是对组合许可或使用授权的结论。
@@ -10,7 +12,7 @@
 
 ## 0.9.94 审查基线
 
-第三方代码、图标、数据、运行时和服务分别适用其原许可或服务条款。[Pix-H Community License §11](LICENSE)（[中文译文](LICENSE_CN.md)）不改变第三方独立授予的权利，包括其允许的商业使用与再分发。提及名称仅用于识别，不表示合作、背书或取得商标、专利、改编、再许可或商业授权。下列署名摘自对应版本的许可文件、源码或元数据；标为「作者」的项目不是版权归属结论。
+第三方代码、图标、数据、运行时和服务分别适用其原许可或服务条款。[当时的 Pix-H Community License §11](https://github.com/lorzenmei/pix-h/blob/c49dce7/LICENSE)不改变第三方独立授予的权利，包括其允许的商业使用与再分发。提及名称仅用于识别，不表示合作、背书或取得商标、专利、改编、再许可或商业授权。下列署名摘自对应版本的许可文件、源码或元数据；标为「作者」的项目不是版权归属结论。
 
 核对基线：`c49dce7` 导出源码、[版本定义](src/core/version.py)、两份锁文件的 `npm ci` 环境、安装开发依赖的 Python 环境、打包日志及 **288 个文件名的 Windows 解包清单**。该候选为 Electron portable + onedir 后端；本文件未随该次构建打包。清单不展开 `app.asar`、PYZ、`base_library.zip` 或原生静态依赖，不能代替完整物料清单或发布验收。
 
@@ -41,7 +43,7 @@
 ### 插件、品牌和外部程序
 
 - `assets/deepseek-dsh.png` 经 [DeepSeekIcon.tsx](web-ui/src/components/DeepSeekIcon.tsx) 引用，与已有 `web-ui/dist/assets/deepseek-dsh-M2kmvcz2.png` 内容相同。须核查图像来源、复制权和品牌使用规范。`assets/web_plugins/dsh-pet.tsx` 自述为移植，`dsh-shell-wallpaper.tsx` 自述为替代实现；「不加载上游运行时」不能证明代码、画面、文案、角色或素材的权属。连同 `assets/extensions/`、`src/dsh_sidecar/`、内置 Skills、图标及测试素材逐项留存来源和修改记录。兼容 DeepSeek Harness 不等于取得其插件或素材授权。
-- **Pi Coding Agent**：[上游仓库](https://github.com/earendil-works/pi)。本机外部 `@earendil-works/pi-coding-agent` 和其 `@earendil-works/pi-ai` 的 `package.json` 均为 **1.11.0 / MIT / 作者 Mario Zechner**。两个锁文件未锁定它们；[Pi 后端](src/core/pi_backend.py) 调用另装 CLI，也识别旧作用域 `@mariozechner`。安装向导或更新可取得其他版本，不表示将 Pi 完整包嵌入 EXE。扩展会导入 Pi，且 [plugin_runtime.py](src/plugins/plugin_runtime.py) 含匹配、替换本地 JS 的代码。须核对所复制片段及修改权限，按实际版本保留原版权、MIT 全文及嵌入依赖声明，不能用作者字段替代。
+- **Pi Coding Agent**：[上游仓库](https://github.com/earendil-works/pi)。本机外部 `@earendil-works/pi-coding-agent` 和其 `@earendil-works/pi-ai` 的 `package.json` 均为 **1.11.0 / MIT / 作者 Mario Zechner**。[Pi v1.11.0 原始许可](https://github.com/earendil-works/pi/blob/v1.11.0/LICENSE)的版权声明及 MIT 正文见下方附录。两个锁文件未锁定它们；[Pi 后端](src/core/pi_backend.py) 调用另装 CLI，也识别旧作用域 `@mariozechner`。安装向导或更新可取得其他版本，不表示将 Pi 完整包嵌入 EXE。扩展会导入 Pi，且 [plugin_runtime.py](src/plugins/plugin_runtime.py) 含匹配、替换本地 JS 的代码。须核对所复制片段及修改权限，按实际版本保留原版权、MIT 全文及嵌入依赖声明，不能用作者字段替代。
 - 同一文件还涉及本机 Codex、`@oai/sky` 及其适配片段，须独立审核复制、修改与使用条款，不沿用 Pi 的许可。`assets/pix-gitlens/` 存在于源码树，但未被 spec 整目录列入；其 VS Code Server / GitLens 集成、系统 Node.js、Git、隧道工具、市场插件、模型 API、价格和模型目录数据等按实际取得方式另核。不得据此假定可代用户接受条款、镜像、修改或再分发。
 
 ## 二、Web UI 与桌面组件
@@ -93,13 +95,13 @@
 
 - `imageio-ffmpeg` **0.8.2** 的 Python 包为 BSD-2-Clause，Copyright (c) 2019-2025, imageio。该许可不覆盖它提供的 FFmpeg 二进制。旧版 0.9.94 的 spec 优先使用已有 `assets/bin/ffmpeg.exe`，缺失时尝试从 `imageio_ffmpeg.get_ffmpeg_exe()` 复制，再生成或复用 `ffmpeg.exe.gz`。本次构建目录中的 EXE、解压后的 `.gz` 与下列 wheel 所装 EXE 的 SHA-256 相同。`excludes` 排除 `imageio_ffmpeg` **不会阻止该路径**。运行时 [model_capabilities.py](src/core/model_capabilities.py) 会展开并调用独立程序，也支持外部查找。
 - 本地 wheel 所装 `imageio_ffmpeg/binaries/ffmpeg-win-x86_64-v9.0.2.exe`，SHA-256 `3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec`。静态字符串显示 `9.0.2-essentials_build-www.gyan.dev`、the FFmpeg developers、`GPL version 3 or later`、`--enable-gpl --enable-version3 --enable-static`、`--enable-libx264`、`--enable-libx265`、`--enable-libxvid` 等。**按 GPL-3.0-or-later 处理，不按默认 LGPL 或包装器 BSD 放行。** `IMAGEIO_FFMPEG_EXE`、PATH、缓存可能改变来源；须以成品解压后的文件复验。
-- 若分发，按 [GPLv3 §§4–6、10](https://www.gnu.org/licenses/gpl-3.0.html) 等适用条款保留版权、许可全文、免责和变更记录，提供与该构建匹配的完整对应源码（含所需静态依赖、修改、构建和安装脚本）。例如网络发布按 §6(d) 在同一下载处明确提供无额外费用的对应源码访问，并保障其持续可用；仅给项目首页、通用源码包或 Pix-H 的源码链接不够。另核各编解码库许可与专利。独立进程是否属于单纯聚合需按实际集成判断，不得将社区限制附加到 GPL 覆盖部分，也不能仅因同包就断定整个项目适用 GPL。参见 [FFmpeg Legal](https://ffmpeg.org/legal.html)。
+- 若分发，按 [GPLv3 §§4–6、10](https://www.gnu.org/licenses/gpl-3.0.html) 等适用条款保留版权、许可全文、免责和变更记录，提供与该构建匹配的完整对应源码（含所需静态依赖、修改、构建和安装脚本）。例如网络发布按 §6(d) 在同一下载处明确提供无额外费用的对应源码访问，并保障其持续可用；仅给项目首页、通用源码包或 Pix-H 的源码链接不够。另核各编解码库许可与专利。独立进程是否属于单纯聚合需按实际集成判断，不得将额外限制附加到 GPL 覆盖部分，也不能仅因同包就断定整个项目适用 GPL。参见 [FFmpeg Legal](https://ffmpeg.org/legal.html)。
 
 **2. PyMuPDF / MuPDF**
 
 - `pymupdf` **2.3**，其 `mupdf_info.py` 报 MuPDF **1.28.7**，有 `_mupdf.pyd`、`mupdfcpp64.dll`。`METADATA`、`COPYING` 写明 **GNU AGPL 3.0 或 Artifex 商业许可**，附 `licenses/GNU_AFFERO_GPL_3.0.txt`；但本地 `pymupdf/__init__.py` 文件头写 `SPDX-License-Identifier: GPL-3.0-only`。应向 [Artifex](https://artifex.com/licensing) 核实具体版本、逐文件范围、原生代码及模型权利，不能自行选取较宽松解释。未核实任何商业授权。`pymupdf4llm` 与 `pymupdf_layout` 2.3 元数据称其为空占位包，实际功能并入主包，不表示相关代码免许可。
 - [文档 MCP](assets/mcp/artifacts_mcp_server.py) 与 `src/core/model_capabilities.py` 有实际导入；[插件运行时](src/plugins/plugin_runtime.py) 可选本机 Python 或冻结宿主。spec 排除了 `fitz`、`pymupdf`，但仍复制调用脚本。[PDF Skill](assets/skills/pdf/SKILL.md) 仅在所需运行库可用时支持相应功能。检查 PYZ、DLL、数据、模型、安装路径和用户另装情况下的组合关系。
-- 若按 [AGPLv3](https://www.gnu.org/licenses/agpl-3.0.html) 分发覆盖作品，须满足许可、完整对应源码、不得附加限制等义务；修改版本向远程用户提供网络交互时还须核查 §13 的源码获取要求。若义务延伸至社区许可限制商业再分发的组合部分，不能只附声明解决。须在明确兼容的方案、取得覆盖实际用途的书面许可、移除或替换之间作出决定；不能仅以动态导入或用户另装推定不适用。
+- 若按 [AGPLv3](https://www.gnu.org/licenses/agpl-3.0.html) 分发覆盖作品，须满足许可、完整对应源码、不得附加限制等义务；修改版本向远程用户提供网络交互时还须核查 §13 的源码获取要求。若义务延伸至组合部分，不能只附 MIT 声明解决。须在明确兼容的方案、取得覆盖实际用途的书面许可、移除或替换之间作出决定；不能仅以动态导入或用户另装推定不适用。
 
 ### 运行时和直接依赖
 
@@ -158,10 +160,13 @@
 为便于随源码阅读，以下收录部分已核对的许可，重复的相同许可正文合并展示。各段仅适用于对应第三方内容，不对 Pix-H 本身授予这些许可。发行版仍须根据实际内容补齐未收录的文件及通知。
 
 <details>
-<summary>MIT — Mermaid、React、CodeMirror、KaTeX、esbuild 等（逐项署名）</summary>
+<summary>MIT — Pi、Mermaid、React、CodeMirror、KaTeX、esbuild 等（逐项署名）</summary>
 
 ```text
 MIT License
+
+Pi v1.11.0 (Pi Coding Agent / Pi AI)
+Copyright (c) 2026 Earendil Inc.
 
 Mermaid
 Copyright (c) 2014 - 2026 Knut Sveidqvist

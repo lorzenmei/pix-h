@@ -5,6 +5,7 @@
   "description": "Pix-H Desktop (Electron + React DSH-Aligned UI + Pi RPC Host)",
   "main": "main.cjs",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "start": "electron .",
     "pack": "node build.cjs --dir",

@@ -10,7 +10,7 @@
 ![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)
 [![CI](https://github.com/lorzenmei/pix-h/actions/workflows/ci.yml/badge.svg)](https://github.com/lorzenmei/pix-h/actions/workflows/ci.yml)
 [![Stars](https://img.shields.io/github/stars/lorzenmei/pix-h)](https://github.com/lorzenmei/pix-h/stargazers)
-[![License](https://img.shields.io/badge/License-Community%201.0-orange)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
 [简体中文](README.md) · **English**
 
@@ -20,19 +20,11 @@
 
 Pix-H is a Windows desktop and local web client for [Pi Coding Agent](https://www.npmjs.com/package/@earendil-works/pi-coding-agent). Keep separate conversations for each project, review changes file by file, and turn a complex request into a plan you can edit before any worker starts.
 
-> **Pix-H Community License 1.0**
+> **Open source · [MIT License](LICENSE)**
 >
-> - 🟢 Free for personal use.
-> - 🟢 Free for internal business use.
-> - 🟢 Use Pix-H to do commercial work.
-> - 🟢 Develop and sell independent plugins.
-> - 🟢 Modify and redistribute non-commercially under the license terms.
-> - 🔴 No sales of rebranded copies without authorization.
-> - 🔴 No commercial redistribution without authorization.
-> - 🔴 No integration into a commercial product offered to others without authorization.
-> - 🔴 No paid SaaS offering of Pix-H without authorization.
+> You may use, modify, distribute and sell Pix-H, including in commercial products and paid services, without a separate commercial license from Pix-H. Include the copyright and permission notices in all copies or substantial portions of the software.
 >
-> This is a summary. See the [English license](LICENSE) and [Chinese translation](LICENSE_CN.md). Commercializing Pix-H itself requires prior written authorization.
+> [Third-party components](THIRD_PARTY_NOTICES.md) retain their own licenses. External models and services may incur fees.
 
 ![Pix-H with three example projects and reusable prompts](docs/images/overview.png)
 
@@ -73,4 +65,4 @@ Open `http://127.0.0.1:3088`. For Electron, also run `npm --prefix desktop-elect
 
 This repository starts at 0.9.94. Thanks to lorzenmei, GLGDLY, WilL and Gary Leung for their early contributions, and to the Pi, Electron, React and Mermaid projects. Mermaid and its dependencies retain their own [license](assets/uml/mermaid.LICENSE.txt) and bundled notices.
 
-[Pix-H Community License 1.0](LICENSE) · [中文译文](LICENSE_CN.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[MIT License](LICENSE) · [中文译文](LICENSE_CN.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)

@@ -1,4 +1,5 @@
 """Check publishable files, never print potential credentials or follow symlinks."""
+import json
 from pathlib import Path, PurePosixPath
 import posixpath
 import re
@@ -52,8 +53,26 @@ def links(name, markdown, targets):
                 yield f'{name}:{n}: missing repository link: {target}'
 
 
+def check_license():
+    text = (ROOT / 'LICENSE').read_text(encoding='utf-8')
+    if not text.startswith('MIT License\n') or 'The above copyright notice and this permission notice' not in text:
+        yield 'LICENSE: expected the MIT license and its notice requirement'
+    for folder in (ROOT, ROOT / 'desktop-electron', ROOT / 'web-ui'):
+        manifest = folder / 'package.json'
+        if json.loads(manifest.read_text(encoding='utf-8')).get('license') != 'MIT':
+            yield f'{manifest.relative_to(ROOT)}: expected MIT'
+        if folder != ROOT:
+            lock = folder / 'package-lock.json'
+            if json.loads(lock.read_text(encoding='utf-8'))['packages'][''].get('license') != 'MIT':
+                yield f'{lock.relative_to(ROOT)}: expected MIT for the root package'
+    for name in ('README.md', 'README_EN.md'):
+        if '[MIT License](LICENSE)' not in (ROOT / name).read_text(encoding='utf-8'):
+            yield f'{name}: missing MIT license link'
+
+
 def check():
     names = set(files())
+    yield from check_license()
     targets = names | {str(p) for name in names for p in PurePosixPath(name).parents}
     for name in sorted(names):
         path = ROOT / name
@@ -71,4 +90,4 @@ if __name__ == '__main__':
     if errors:
         print(*errors, sep='\n', file=sys.stderr)
         sys.exit(1)
-    print('Repository links and credential patterns: OK')
+    print('Repository links, license metadata and credential patterns: OK')

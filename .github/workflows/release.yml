@@ -78,7 +78,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Corrupt portable package' }
           $files = 7z l -slt $exe | Where-Object { $_ -like 'Path = *' } | ForEach-Object { $_.Substring(7).Replace('\','/') }
           if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect portable package' }
-          foreach ($required in @('resources/backend/pix_web_V0.9.95.exe', 'resources/notices/THIRD_PARTY_NOTICES.md', 'LICENSES.chromium.html')) {
+          foreach ($required in @('resources/backend/pix_web_V0.9.95.exe', 'resources/notices/LICENSE', 'resources/notices/LICENSE_CN.md', 'resources/notices/THIRD_PARTY_NOTICES.md', 'LICENSES.chromium.html')) {
             if ($files -notcontains $required) { throw "Missing $required" }
           }
           if ($files -match '(^|/)(ff(mpeg|probe)(-win-.*)?\.exe(\.gz)?|pymupdf|_?mupdf[^/]*\.(dll|pyd)|__pycache__|auth\.json|models\.json|\.env)(/|$)') {
