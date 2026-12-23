@@ -1,0 +1,105 @@
+.pix-add-root {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.pix-add-trigger[aria-expanded="true"] {
+  background: var(--dsw-alias-surface-hover);
+  color: var(--dsw-alias-text);
+}
+
+.pix-add-popup {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border: 1px solid var(--dsw-alias-border-strong);
+  border-radius: 14px;
+  background: var(--dsw-alias-surface);
+  box-shadow: var(--dsw-elevation-panel);
+  color: var(--dsw-alias-text);
+}
+
+.pix-add-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pix-add-section {
+  padding: 6px 10px 3px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dsw-alias-text-muted);
+  user-select: none;
+}
+
+.pix-add-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pix-add-item:hover:not(:disabled) {
+  background: var(--dsw-alias-surface-hover);
+}
+
+.pix-add-item:focus-visible,
+.pix-add-item[data-active="true"]:not(:disabled) {
+  background: var(--dsw-alias-surface-active);
+  outline: none;
+}
+
+.pix-add-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pix-add-item-icon {
+  flex: none;
+  width: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dsw-alias-text-secondary);
+}
+
+.pix-add-item:hover:not(:disabled) .pix-add-item-icon,
+.pix-add-item:focus-visible .pix-add-item-icon,
+.pix-add-item[data-active="true"]:not(:disabled) .pix-add-item-icon {
+  color: var(--dsw-alias-text);
+}
+
+.pix-add-item-title {
+  flex: none;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.pix-add-item-sub {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--dsw-alias-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

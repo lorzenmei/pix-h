@@ -1,0 +1,28 @@
+.pix-worker-evidence, .pix-write-warning {
+  display: grid; gap: 8px; padding: 12px; border-radius: 10px; font-size: 12px;
+  border: 1px solid var(--dsw-alias-border); overflow-wrap: anywhere;
+}
+.pix-worker-evidence .sa-row { flex-wrap: wrap; }
+.pix-worker-totals, .pix-batch-totals { color: var(--dsw-alias-text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pix-batch-totals { display: inline-flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
+.pix-worker-wait { color: var(--dsw-alias-accent); }
+.pix-check-row { display: grid; gap: 3px; border-top: 1px solid var(--dsw-alias-border); padding-top: 6px; user-select: text; }
+.pix-check-row small { color: var(--dsw-alias-text-muted); }
+.pix-check-row[data-state=verified] small { color: var(--dsw-alias-accent); }
+.pix-write-warning { border-color: var(--sa2-amber, #cc8620); }
+.pix-write-warning button { justify-self: start; }
+.pix-write-warning ul { padding-inline-start: 18px; margin: 0; max-height: 140px; overflow: auto; }
+.pix-write-warning li + li { margin-top: 4px; }
+.pix-parallel-limit { display: grid; gap: 4px; }
+.pix-parallel-limit select { width: min(100%, 230px); }
+.pix-blueprint-stage small { color: var(--dsw-alias-text-muted); font-weight: normal; margin-inline-start: 6px; }
+.pix-blueprint-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; }
+.pix-blueprint-meta .pix-worker-totals { font-size: 11px; }
+.pix-blueprint-note { width: 100%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
+  color: var(--dsw-alias-accent); font-size: 11px; }
+.pix-blueprint-note.is-error { color: var(--sa2-red, #cf5353); }
+.pix-blueprint-node .pix-blueprint-deps { max-width: 100%; }
+.pix-blueprint-node .pix-blueprint-meta { margin-top: auto; }
+.pix-blueprint-node .pix-blueprint-attention { font-size: 11px; }
+.pix-blueprint-graph .pix-blueprint-barrier { position: absolute; top: 12px; bottom: 6px;
+  border-inline-start: 1px dashed var(--dsw-alias-text-muted); opacity: .42; pointer-events: none; }

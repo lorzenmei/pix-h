@@ -1,0 +1,17 @@
+{
+  "name": "pix-gitlens",
+  "version": "0.1.0",
+  "description": "A live local Git workspace dashboard for Pix and Pi CLI",
+  "type": "module",
+  "private": true,
+  "bin": { "pix-gitlens": "./bin/pix-gitlens.mjs" },
+  "pi": { "extensions": ["./extensions/gitlens.mjs"] },
+  "keywords": ["pi-package", "pix", "git", "worktrees"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node bin/pix-gitlens.mjs",
+    "test": "node --test",
+    "check": "node --check bin/pix-gitlens.mjs && node --check public/app.mjs && node --check public/i18n.mjs && node --check server/app.mjs && node --check server/gitlens-runtime.mjs && node --check extensions/gitlens.mjs"
+  },
+  "files": ["bin", "extensions", "public", "server", "README.md"]
+}

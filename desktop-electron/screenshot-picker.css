@@ -1,0 +1,25 @@
+:root { color-scheme: dark; font: 14px system-ui, sans-serif; color: #f4f6fb; background: #101214; }
+:root[data-theme='light'] { color-scheme: light; color: #172234; background: #dae0ea; }
+:root[data-theme='light'] header { background: #f5f7fa; border-color: #bbc6d8; }
+:root[data-theme='light'] #hint { color: #415374; }
+:root[data-theme='light'] button, :root[data-theme='light'] select { background: #fff; border-color: #8393ae; }
+:root[data-theme='light'] button.primary { background: #0d9472; border-color: #0d9472; color: white; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100vh; display: grid; grid-template-rows: auto minmax(0, 1fr); user-select: none; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid #364156; background: #181e2a; z-index: 1; }
+.instructions { flex: 1 1 240px; display: flex; flex-direction: column; gap: 2px; }
+#hint { color: #bec9dc; font-size: 13px; }
+label { display: flex; align-items: center; gap: 5px; }
+button, select { font: inherit; color: inherit; background: #222b3a; border: 1px solid #586681; border-radius: 6px; padding: 6px 10px; }
+button:not(:disabled), select { cursor: pointer; }
+button:disabled { opacity: .5; }
+button:focus-visible, select:focus-visible { outline: 2px solid #10a37f; outline-offset: 2px; }
+.primary { background: #10a37f; border-color: #10a37f; color: #fff; }
+#stage { display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; }
+#surface { position: relative; overflow: hidden; cursor: crosshair; touch-action: none; }
+#snapshot { display: block; width: 100%; height: 100%; pointer-events: none; }
+#surface::after { position: absolute; inset: 0; content: ''; background: #0006; pointer-events: none; }
+#surface.selecting::after { display: none; }
+#selection { position: absolute; outline: 2px solid #10a37f; outline-offset: -2px; box-shadow: 0 0 0 100vmax #0006; pointer-events: none; }
+#dimensions { position: absolute; top: 3px; left: 3px; white-space: nowrap; background: #10a37f; color: #fff; padding: 3px 6px; border-radius: 3px; font-size: 12px; }

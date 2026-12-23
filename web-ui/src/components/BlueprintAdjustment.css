@@ -1,0 +1,18 @@
+.pix-blueprint-adjust {
+  display: grid; min-width: 0; gap: 10px; padding: 10px;
+  border: 1px solid var(--dsw-alias-border); border-radius: 8px;
+}
+.pix-blueprint-adjust > button { display: flex; align-items: center; gap: 5px; justify-self: start; }
+.pix-blueprint-adjust > button[aria-expanded=false] svg { transform: rotate(-90deg); }
+.pix-blueprint-diff {
+  overflow: auto; max-height: 38vh; border: 1px solid var(--dsw-alias-border); border-radius: 6px;
+}
+.pix-blueprint-diff table { table-layout: fixed; width: 100%; border-spacing: 0; font-size: 13px; }
+.pix-blueprint-diff :is(th, td) {
+  vertical-align: top; text-align: start; padding: 6px 8px;
+  border-bottom: 1px solid var(--dsw-alias-border); overflow-wrap: anywhere; white-space: pre-wrap;
+}
+.pix-blueprint-diff thead th { position: sticky; top: 0; background: var(--dsw-alias-surface); }
+.pix-blueprint-diff thead th:first-child { width: 19%; }
+.pix-blueprint-diff th[scope=rowgroup] { color: var(--dsw-alias-accent); background: var(--dsw-alias-surface-hover); }
+.pix-blueprint-diff td:last-child { border-inline-start: 1px solid var(--dsw-alias-border); }

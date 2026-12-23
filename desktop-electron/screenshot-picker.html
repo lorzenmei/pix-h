@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Pix 截屏</title>
+    <link rel="stylesheet" href="screenshot-picker.css">
+    <script src="screenshot-picker.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="instructions">
+        <strong id="title">截屏并插入图片</strong>
+        <span id="hint">拖动选取区域。双击选择整屏；Esc 取消。</span>
+      </div>
+      <label id="monitor-label" hidden><span id="monitor-title">显示器</span><select id="monitor"></select></label>
+      <button id="full" type="button" disabled>选择整屏</button>
+      <button id="cancel" type="button" autofocus>取消</button>
+      <button id="attach" class="primary" type="button" disabled>插入图片</button>
+    </header>
+    <main id="stage">
+      <div id="surface" hidden>
+        <img id="snapshot" alt="" draggable="false">
+        <div id="selection" hidden><span id="dimensions"></span></div>
+      </div>
+    </main>
+  </body>
+</html>

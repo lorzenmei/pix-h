@@ -1,0 +1,9 @@
+.context-hint-card { border-color: var(--pix-status-warn, #d99f00); }
+.context-hint-card[data-variant='compact'] .task-completion-check { color: var(--pix-status-warn, #d99f00); }
+.context-hint-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.context-hint-card .context-hint-body {
+  display: block;
+  color: var(--dsw-alias-text-secondary);
+  font-size: 12px;
+  white-space: normal;
+}

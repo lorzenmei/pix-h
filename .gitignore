@@ -1,0 +1,45 @@
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+build_new/
+dist_new/
+*.spec.bak
+*.exe
+.codex-work/
+.codegraph/
+.idea/
+FreeCAD/
+_listen_log.txt
+_merge_backup_icons/
+*.pyd
+
+# Generated versioned application bundles (keep source, assets, and build specs).
+/pix_V[0-9]*/
+
+# Local temporary files and diagnostic logs.
+/.tmp/
+/tmp/
+/temp/
+*.tmp
+*.temp
+*.log
+*~
+
+# 手机端 cpolar 安装包 (二进制, 运行时下载/手动放置, 不入库)
+/pixapp/cpolar/
+# 嵌套的独立工程 (由 pix 创建, 非 pix 本体代码)
+/pix git/
+# 本地基准测试结果输出
+/scripts/bench_results/
+# Option A Web UI build/deps
+/web-ui/node_modules/
+/web-ui/dist/
+/desktop-electron/node_modules/
+/dist_electron/
+/dist_web_sidecar/
+/pix_web_V[0-9]*/
+
+# 打包用 ffmpeg 压缩副本（由 pix_web.spec 自动生成，勿入库）
+/assets/bin/ffmpeg.exe.gz

@@ -1,0 +1,13 @@
+.neural-flow-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.neural-flow-round { padding: 6px 0; min-width: 0; }
+.neural-flow-round summary { cursor: pointer; }
+.neural-flow-round ul { padding-inline-start: 24px; }
+.neural-flow-round li { margin-block: 4px; }
+.neural-flow-round li span { display: block; }
+.neural-flow-round code { overflow-wrap: anywhere; }

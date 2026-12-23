@@ -1,0 +1,28 @@
+.chat-blueprints, .chat-bp-card, .chat-bp-planner {
+  display: grid; gap: 10px; min-width: 0; font-size: 13px;
+}
+.chat-bp-card {
+  padding: 12px 14px; border: 1px solid var(--dsw-alias-border); border-radius: 12px;
+  background: var(--dsw-alias-surface); min-width: 0;
+}
+.chat-bp-row { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; min-width: 0; }
+.chat-bp-row > strong { flex: 1; min-width: 6em; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.chat-blueprints, .pix-dialog:has(.pix-blueprint-draft) {
+  --sa-blue: #4191e8; --sa-amber: #d99019; --sa-red: #db5050;
+  --sa2-red: var(--sa-red); --sa2-amber: var(--sa-amber);
+}
+.chat-bp-result { white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; user-select: text; }
+.chat-bp-card span:not(.sa-badge), .chat-bp-card li, .chat-bp-planner small { color: var(--dsw-alias-text-muted); font-size: 12px; }
+.chat-bp-card ol { max-height: 10em; margin: 0; overflow: auto; padding-inline-start: 22px; }
+.chat-bp-card li { overflow-wrap: anywhere; line-height: 1.65; }
+.chat-bp-planner > label { display: grid; gap: 6px; }
+.chat-bp-planner > .chat-bp-row:last-child { justify-content: flex-end; }
+.chat-bp-planner summary, .chat-bp-card summary { color: var(--dsw-alias-accent); cursor: pointer; }
+.chat-bp-planner pre, .chat-bp-card pre {
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 32vh; overflow: auto;
+  line-height: 1.6; margin: 6px 0 0; font-size: 12px; user-select: text;
+}
+.chat-bp-planner [role=alert], .chat-blueprints [role=alert] { color: var(--dsw-alias-danger, #dc5353); }
+.chat-bp-hint { display: flex; gap: 4px; align-items: center; justify-content: center; margin-block: 4px; }
+.chat-bp-hint button:first-child { color: var(--dsw-alias-accent); }

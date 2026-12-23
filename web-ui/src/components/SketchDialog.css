@@ -1,0 +1,65 @@
+.pix-sketch-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pix-sketch-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pix-sketch-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--dsw-alias-border);
+  border-radius: 8px;
+  background: var(--dsw-alias-surface-alt);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pix-sketch-color:hover {
+  background: var(--dsw-alias-surface-hover);
+}
+
+.pix-sketch-color[aria-pressed="true"] {
+  border-color: currentColor;
+  background: var(--dsw-alias-surface-active);
+}
+
+.pix-sketch-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pix-sketch-spacer {
+  flex: 1;
+}
+
+.pix-sketch-canvas {
+  display: block;
+  width: 100%;
+  max-width: 680px;
+  aspect-ratio: 680 / 420;
+  background: #181a1f;
+  border: 1px solid var(--dsw-alias-border-strong);
+  border-radius: 10px;
+  cursor: crosshair;
+  touch-action: none;
+  align-self: center;
+}
+
+.pix-sketch-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

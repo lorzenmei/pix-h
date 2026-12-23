@@ -1,0 +1,73 @@
+{
+  "name": "pix-desktop-electron",
+  "version": "0.0.0",
+  "author": "Pix",
+  "description": "Pix-H Desktop (Electron + React DSH-Aligned UI + Pi RPC Host)",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "pack": "node build.cjs --dir",
+    "dist": "node build.cjs"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.pix.desktop",
+    "productName": "Pix-H",
+    "asar": true,
+    "electronLanguages": [
+      "en-US",
+      "zh-CN"
+    ],
+    "directories": {
+      "output": "../dist_electron"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "clipboard_paste.cjs",
+      "completion_toast.cjs",
+      "migration_download.cjs",
+      "summary_export.cjs",
+      "completion-toast*",
+      "screenshot.cjs",
+      "tray_badge.cjs",
+      "screenshot-picker*",
+      "splash*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../assets/pix.png",
+        "to": "branding/pix.png"
+      },
+      {
+        "from": "../dist_web_sidecar",
+        "to": "backend",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "../assets/pix.ico",
+      "signExecutable": false
+    },
+    "portable": {
+      "splashImage": "../assets/splash.bmp",
+      "useZip": true,
+      "unpackDirName": true
+    }
+  }
+}

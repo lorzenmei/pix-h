@@ -1,0 +1,40 @@
+.advanced-tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.advanced-tabs [aria-pressed='true'] { color: var(--dsw-alias-accent); border-color: var(--dsw-alias-accent); }
+.advanced-stack, .advanced-card, .advanced-agent-detail {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+}
+.advanced-stack p, .advanced-stack h3, .advanced-stack h4 { margin: 0; }
+.advanced-card { padding: 1rem; }
+.advanced-field, .advanced-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.advanced-field + .advanced-field { border-top: 1px solid var(--dsw-alias-border); padding-top: 0.75rem; }
+.advanced-field label { font-weight: 600; }
+.advanced-field .dsw-muted { margin-top: 0.2rem; }
+.advanced-field input[type='checkbox'] { inline-size: 1.05rem; block-size: 1.05rem; accent-color: var(--dsw-alias-accent); flex: none; }
+.advanced-field select { max-inline-size: min(50%, 15rem); }
+.advanced-number { inline-size: min(35%, 9rem); }
+.advanced-metrics { display: grid; gap: 0.45rem; margin: 0; }
+.advanced-metrics > div { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
+.advanced-metrics dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+.advanced-stack summary { cursor: pointer; }
+.advanced-agents { display: flex; flex-wrap: wrap; gap: 0.45rem; list-style: none; margin: 0; padding: 0; }
+.advanced-agents .dsw-btn-secondary { white-space: normal; text-align: left; }
+.advanced-agents [aria-pressed='true'] { border-color: var(--dsw-alias-accent); }
+.advanced-agent-detail { border-top: 1px solid var(--dsw-alias-border); padding-top: 0.7rem; }
+.advanced-tools { margin: 0.25rem 0; padding-inline-start: 1.45rem; }
+.advanced-tools code, .advanced-agent-detail { overflow-wrap: anywhere; }
+.advanced-agent-detail pre { white-space: pre-wrap; overflow-wrap: anywhere; max-block-size: 18rem; overflow: auto; padding: 0.65rem; margin: 0; border: 1px solid var(--dsw-alias-border); border-radius: 0.4rem; }
+.advanced-entry { margin-top: 0.5rem; }
+.advanced-entry .dsw-tag { margin-inline-start: 0.4rem; }
+@media (max-width: 520px) {
+  .advanced-header { align-items: flex-start; flex-wrap: wrap; }
+  .advanced-field:has(select) { align-items: stretch; flex-direction: column; gap: 0.35rem; }
+  .advanced-field select { max-inline-size: 100%; }
+}

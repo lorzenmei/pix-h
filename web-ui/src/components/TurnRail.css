@@ -1,0 +1,43 @@
+/* Keep the rail in the viewport's existing left padding so the chat and composer stay aligned. */
+.conversation-canvas { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; }
+.conversation-canvas > .chat-scroll { min-width: 0; }
+.turn-rail {
+  --rail-width: 24px;
+  --rail-idle: #818181;
+  --rail-hover: #dedede;
+  --rail-current: #fff;
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+}
+[data-theme="light"] .turn-rail { --rail-idle: #727272; --rail-hover: #505050; --rail-current: #222; }
+.turn-rail-track {
+  position: absolute; top: 65%; left: 0; transform: translateY(-50%);
+  width: var(--rail-width); max-height: min(55%, calc(70% - 12px));
+  overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; pointer-events: auto;
+}
+.turn-rail-track::-webkit-scrollbar { display: none; }
+.turn-rail-tick {
+  display: flex; align-items: center; width: 100%; height: 12px;
+  padding: 0 0 0 5px; border: 0; border-radius: 0; background: transparent; color: var(--rail-idle);
+  cursor: pointer;
+}
+.turn-rail-tick::before { content: ''; display: block; width: 7px; height: 2px; border-radius: 2px; background: currentColor; }
+.turn-rail-tick:hover, .turn-rail-tick:focus-visible { color: var(--rail-hover); }
+.turn-rail-tick:is(:hover, :focus-visible)::before { width: 11px; }
+.turn-rail-tick[aria-current] { color: var(--rail-current); }
+.turn-rail-tick[aria-current]::before { width: 16px; height: 2.5px; }
+.turn-rail-tick:focus-visible { outline: 1px solid var(--rail-current); outline-offset: -1px; }
+.turn-rail-preview {
+  position: absolute; left: calc(var(--rail-width) + 5px); width: min(290px, calc(100% - var(--rail-width) - 13px));
+  max-height: calc(100% - 8px); overflow: hidden; visibility: hidden;
+  padding: 9px 12px; border: 1px solid var(--dsw-alias-border-strong); border-radius: 10px;
+  background: var(--dsw-alias-surface); color: var(--dsw-alias-text); box-shadow: var(--dsw-elevation-panel); font-size: 12px; line-height: 1.4;
+}
+.turn-rail-preview strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn-rail-preview span {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+  margin-top: 4px; overflow: hidden; overflow-wrap: anywhere; color: var(--dsw-alias-text-secondary);
+}
+@media (forced-colors: active) {
+  .turn-rail-tick::before { forced-color-adjust: none; background: ButtonText; }
+  .turn-rail-tick[aria-current]::before { background: Highlight; }
+}

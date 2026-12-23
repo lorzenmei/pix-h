@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:;" />
+  <title>Pix-H</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #15181e;
+      color: #eceff4;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      user-select: none;
+      -webkit-app-region: drag;
+    }
+    .splash {
+      width: 100%;
+      height: 100%;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 24px;
+      background: radial-gradient(circle at 50% 25%, rgba(16, 163, 127, 0.14), transparent 65%), #15181e;
+    }
+    .logo {
+      width: 64px;
+      height: 64px;
+      border-radius: 14px;
+      object-fit: contain;
+    }
+    .title {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .sub {
+      font-size: 12.5px;
+      color: #98a2b3;
+    }
+    .bar-track {
+      width: 190px;
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      margin-top: 4px;
+    }
+    .bar-fill {
+      width: 42%;
+      height: 100%;
+      border-radius: 999px;
+      background: #10a37f;
+      animation: slide 1.15s ease-in-out infinite;
+    }
+    @keyframes slide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(260%); }
+    }
+  </style>
+</head>
+<body>
+  <div class="splash">
+    <img class="logo" src="./splash-logo.png" alt="Pix-H" />
+    <div class="title">Pix-H</div>
+    <div class="sub">正在启动工作区与 AI 引擎…</div>
+    <div class="bar-track"><div class="bar-fill"></div></div>
+  </div>
+</body>
+</html>

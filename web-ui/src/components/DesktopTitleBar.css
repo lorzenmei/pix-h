@@ -1,0 +1,54 @@
+:root { --pix-titlebar-height: 36px; }
+.desktop-titlebar {
+  height: var(--pix-titlebar-height);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 11px max(10px, calc(100vw - env(titlebar-area-width, 100vw)));
+  background: var(--dsw-alias-sidebar);
+  color: var(--dsw-alias-text);
+  border-bottom: 1px solid var(--dsw-alias-border);
+  -webkit-app-region: drag;
+  user-select: none;
+  position: relative;
+  z-index: 20;
+}
+.desktop-title-icon { width: 20px; height: 20px; object-fit: contain; }
+.desktop-title-brand { font-size: 12px; padding-right: 11px; white-space: nowrap; }
+.desktop-menubar { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+.desktop-menubar button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding: 2px 10px;
+  white-space: nowrap;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font: inherit;
+  cursor: pointer;
+}
+.desktop-menubar button:hover, .desktop-menubar button[aria-expanded=true] {
+  color: var(--dsw-alias-text);
+  background: var(--dsw-alias-surface-hover);
+  border-color: var(--dsw-alias-border);
+}
+.desktop-menu-slot { position: relative; }
+.desktop-menu-popup {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  min-width: 210px;
+  padding: 4px;
+  border: 1px solid var(--dsw-alias-border-strong);
+  border-radius: 8px;
+  background: var(--dsw-alias-surface);
+  box-shadow: var(--dsw-elevation-panel);
+}
+.desktop-menu-popup button svg { color: var(--dsw-alias-accent); flex: none; }
+.desktop-menu-popup kbd { margin-inline-start: auto; padding-inline-start: 12px; color: var(--dsw-alias-text-secondary); }
+.desktop-titlebar + .app-shell { height: calc(100dvh - 24px - var(--pix-titlebar-height)); }

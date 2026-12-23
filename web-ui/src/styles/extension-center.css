@@ -1,0 +1,17 @@
+.extension-center { display: grid; gap: 12px; min-width: 0; }
+.extension-center :is(p, h3, ul) { margin: 0; }
+.extension-center p { line-height: 1.5; }
+.extension-center h3 { font-size: 14px; }
+.extension-center-toolbar,
+.extension-center-heading,
+.extension-center-apps { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.extension-center-toolbar [aria-pressed="true"] { border-color: var(--dsw-alias-accent); color: var(--dsw-alias-accent); }
+.extension-center-refresh { margin-inline-start: auto; }
+.extension-center-list,
+.extension-center-apps { list-style: none; padding: 0; }
+.extension-center-list { display: grid; gap: 8px; }
+.extension-center-card { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.extension-center-apps li { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.extension-center-confirm { padding-top: 8px; border-top: 1px solid var(--dsw-alias-border); }
+.extension-center-confirm p { margin-bottom: 8px; }
+.extension-center-confirm button + button { margin-inline-start: 8px; }

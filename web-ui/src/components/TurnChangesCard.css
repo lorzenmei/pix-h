@@ -1,0 +1,344 @@
+.tcc-placeholder {
+  height: 66px;
+  margin-top: 6px;
+}
+
+.tcc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 12px 15px;
+  border-radius: 12px;
+  background: var(--dsw-alias-surface);
+  border: 1px solid var(--dsw-alias-border);
+  color: var(--dsw-alias-text);
+}
+
+.tcc-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tcc-icon-box {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--dsw-alias-surface-alt);
+  color: var(--dsw-alias-text-secondary);
+}
+
+.tcc-info {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tcc-title {
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--dsw-alias-text);
+  overflow-wrap: anywhere;
+}
+
+.tcc-filename {
+  font-weight: 600;
+}
+
+.tcc-counts {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tcc-add {
+  color: var(--pix-diff-add-tx);
+  font-weight: 600;
+}
+
+.tcc-del {
+  color: var(--pix-diff-del-tx);
+  font-weight: 600;
+}
+
+.tcc-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.tcc-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tcc-toggle-btn:hover:not(:disabled) {
+  color: var(--dsw-alias-text);
+  background: var(--dsw-alias-surface-hover);
+}
+
+.tcc-details-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--dsw-alias-border-strong);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--dsw-alias-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tcc-details-btn:hover:not(:disabled) {
+  background: var(--dsw-alias-surface-hover);
+}
+
+.tcc-toggle-btn:disabled,
+.tcc-details-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tcc-inline-error {
+  font-size: 12px;
+  color: var(--dsw-alias-danger);
+  overflow-wrap: anywhere;
+}
+
+/* ---- Changes Dialog inside PixDialog ---- */
+.pix-dialog:has(.tcc-dialog) {
+  width: min(94vw, 980px);
+  height: min(84vh, 660px);
+}
+
+.pix-dialog:has(.tcc-dialog) > .pix-dialog-body {
+  overflow: hidden;
+}
+
+.tcc-dialog {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tcc-dialog-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tcc-dialog-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-text);
+}
+
+.tcc-badge {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--dsw-alias-surface-alt);
+  border: 1px solid var(--dsw-alias-border);
+  color: var(--dsw-alias-text-secondary);
+}
+
+.tcc-note {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--dsw-alias-surface-alt);
+  border: 1px solid var(--dsw-alias-border);
+  color: var(--dsw-alias-text-secondary);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tcc-note-error {
+  color: var(--dsw-alias-danger);
+  border-color: var(--dsw-alias-border-strong);
+}
+
+.tcc-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+}
+
+.tcc-file-list {
+  width: 248px;
+  flex: none;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 9px;
+  border: 1px solid var(--dsw-alias-border);
+  background: var(--dsw-alias-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tcc-file-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dsw-alias-text);
+  opacity: 0.85;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tcc-file-item:hover {
+  background: var(--dsw-alias-surface-hover);
+  color: var(--dsw-alias-text);
+  opacity: 1;
+}
+
+.tcc-file-item.active {
+  background: var(--dsw-alias-surface-active);
+  border-color: var(--dsw-alias-border-strong);
+  color: var(--dsw-alias-text);
+  opacity: 1;
+  font-weight: 600;
+}
+
+.tcc-file-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tcc-file-counts {
+  flex: none;
+  display: inline-flex;
+  gap: 5px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tcc-diff-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 9px;
+  border: 1px solid var(--dsw-alias-border-strong);
+  background: var(--pix-diff-bg);
+  overflow: hidden;
+}
+
+.tcc-diff-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--dsw-alias-border);
+  background: var(--dsw-alias-surface-alt);
+}
+
+.tcc-diff-path {
+  font-family: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--dsw-alias-text);
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+
+.tcc-diff-pre {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  font-family: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.56;
+  color: var(--pix-diff-text);
+  overscroll-behavior: contain;
+}
+
+.tcc-diff-pre > code {
+  display: inline-block;
+  min-width: 100%;
+  color: inherit;
+}
+
+.tcc-diff-line {
+  display: block;
+  padding: 1px 6px;
+  border-radius: 2px;
+  white-space: pre;
+}
+
+.tcc-empty-state {
+  padding: 20px;
+  color: var(--dsw-alias-text-secondary);
+  font-size: 12.5px;
+}
+
+.tcc-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 680px) {
+  .tcc-split {
+    flex-direction: column;
+  }
+
+  .tcc-file-list {
+    width: auto;
+    max-height: 160px;
+  }
+}

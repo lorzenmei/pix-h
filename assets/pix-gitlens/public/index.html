@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101415">
+    <meta name="description" data-i18n-content="Your local Git workspace, in focus. Live repositories, worktrees, branches, and changes for Pix." content="Your local Git workspace, in focus. Live repositories, worktrees, branches, and changes for Pix.">
+    <title data-i18n="Pix Lens — Git workspace">Pix Lens — Git workspace</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.mjs"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Workspace navigation" data-i18n-aria-label="Workspace navigation">
+        <a class="brand" href="#overview" aria-label="Pix Lens home" data-i18n-aria-label="Pix Lens home"><span class="brand-mark"><i></i><i></i><i></i><i></i></span><span>pix<span class="brand-light">lens</span></span><span class="brand-badge" data-i18n="BETA">BETA</span></a>
+        <button class="workspace-switch" id="workspace-switch"><span class="workspace-symbol" data-icon="layers"></span><span><strong data-i18n="Local workspace">Local workspace</strong><small data-i18n="Pix CLI plugin">Pix CLI plugin</small></span><span data-icon="chevrons"></span></button>
+        <div class="nav-label" data-i18n="WORKSPACE">WORKSPACE</div>
+        <nav id="navigation">
+          <button data-view="overview" class="nav-item active"><span data-icon="overview"></span><span data-i18n="Overview">Overview</span></button>
+          <button data-view="graph" class="nav-item"><span data-icon="graph"></span><span data-i18n="Commit graph">Commit graph</span></button>
+          <button data-view="worktrees" class="nav-item"><span data-icon="worktree"></span><span data-i18n="Worktrees">Worktrees</span><span class="nav-count" id="worktree-count">—</span></button>
+          <button data-view="branches" class="nav-item"><span data-icon="branch"></span><span data-i18n="Branches">Branches</span></button>
+          <button data-view="changes" class="nav-item"><span data-icon="files"></span><span data-i18n="Changes">Changes</span><span class="nav-count" id="change-count">—</span></button>
+        </nav>
+        <div class="project-label"><span class="nav-label" data-i18n="PROJECTS">PROJECTS</span><button class="icon-button" data-add-repo aria-label="Add repository" data-i18n-aria-label="Add repository" title="Connect an additional repository" data-i18n-title="Connect an additional repository"><span data-icon="plus"></span></button></div>
+        <div id="project-list" class="project-list" aria-label="Projects and repositories" data-i18n-aria-label="Projects and repositories"><div class="muted sidebar-loading" data-i18n="Discovering Pix projects…">Discovering Pix projects…</div></div>
+        <button class="add-repo-sidebar" data-add-repo><span data-icon="plus"></span><span data-i18n="Add repository">Add repository</span></button>
+        <div class="sidebar-bottom">
+          <div class="local-note"><span data-icon="shield"></span><span><span data-i18n="Local by design">Local by design</span><small data-i18n="Your code stays on your machine.">Your code stays on your machine.</small></span></div>
+          <a class="sidebar-link" href="https://gitlens.amod.io/" target="_blank" rel="noreferrer"><span data-icon="book"></span><span data-i18n="Explore GitLens">Explore GitLens</span><span data-icon="external"></span></a>
+          <div class="profile"><span class="profile-avatar">P</span><span><strong data-i18n="Pix workspace">Pix workspace</strong><small><span class="status-dot"></span><span data-i18n="Local Git connected">Local Git connected</span></small></span><span class="version">v0.1</span></div>
+        </div>
+      </aside>
+      <div class="main-shell">
+        <header class="topbar">
+          <div class="breadcrumbs"><span data-icon="panel"></span><span id="project-breadcrumb">Workspace</span><span class="crumb-slash">/</span><strong id="breadcrumb">Overview</strong></div>
+          <div class="topbar-actions"><label class="search-field"><span data-icon="search"></span><input id="search" type="search" placeholder="Search this repository…" data-i18n-placeholder="Search this repository…" aria-label="Search this repository" data-i18n-aria-label="Search this repository"><kbd>Ctrl K</kbd></label><span class="live-status" id="live-status"><span class="status-dot"></span><span data-i18n="Connecting">Connecting</span></span><button class="button language-switch" id="language-switch" data-language-switch title="Switch to Simplified Chinese" aria-label="Switch to Simplified Chinese"><span data-language-label lang="zh-CN">简体中文</span></button><button class="icon-button refresh" id="refresh" aria-label="Refresh repositories" data-i18n-aria-label="Refresh repositories" title="Refresh repositories" data-i18n-title="Refresh repositories"><span data-icon="refresh"></span></button></div>
+        </header>
+        <main id="main" tabindex="-1">
+          <div class="page-heading"><div><div class="eyebrow"><span class="mini-dot"></span><span data-i18n="YOUR GIT WORKSPACE, IN FOCUS">YOUR GIT WORKSPACE, IN FOCUS</span></div><h1 id="page-title">Repository overview<span class="title-dot">.</span></h1><p id="page-description">Every branch. Every worktree. One clear picture.</p></div><button class="button primary" data-add-repo><span data-icon="plus"></span><span data-i18n="Add repository">Add repository</span></button></div>
+          <div id="connection-error" class="connection-error" hidden></div>
+          <div id="repo-bar"></div>
+          <section id="stats" class="stats-grid" aria-label="Repository statistics" data-i18n-aria-label="Repository statistics"></section>
+          <div id="content"><div class="initial-state"><span class="loader"></span><h2 data-i18n="Bringing your workspace into focus">Bringing your workspace into focus</h2><p data-i18n="Discovering projects and their Git-root folders…">Discovering projects and their Git-root folders…</p></div></div>
+          <footer class="page-footer"><span><span class="status-dot"></span><span id="footer-status">Connected to your local workspace</span></span><span><span data-i18n="Built for Pix">Built for Pix</span><span class="footer-divider">/</span><span data-i18n="Powered by Git + official GitLens">Powered by Git + official GitLens</span></span></footer>
+        </main>
+      </div>
+    </div>
+    <dialog id="add-dialog">
+      <form id="add-form"><div class="dialog-heading"><span class="dialog-symbol" data-icon="repository"></span><div class="dialog-tools"><button class="button language-switch" type="button" data-language-switch><span data-language-label lang="zh-CN">简体中文</span></button><button class="icon-button" type="button" data-close-dialog aria-label="Close dialog" data-i18n-aria-label="Close dialog"><span data-icon="close"></span></button></div></div><h2 data-i18n="Bring a repository into focus">Bring a repository into focus</h2><p data-i18n="Connect a local Git repository. Its branches and linked worktrees will appear automatically.">Connect a local Git repository. Its branches and linked worktrees will appear automatically.</p><label for="repo-path" data-i18n="Repository path">Repository path</label><input id="repo-path" name="path" required autocomplete="off" placeholder="C:\Users\you\projects\my-repo"><small data-i18n="Use the full path to a repository on this machine.">Use the full path to a repository on this machine.</small><div id="add-error" role="alert" hidden></div><div class="dialog-actions"><button type="button" class="button" data-close-dialog data-i18n="Cancel">Cancel</button><button type="submit" class="button primary" id="add-submit"><span data-icon="plus"></span><span data-i18n="Connect repository">Connect repository</span></button></div></form>
+    </dialog>
+    <dialog id="detail-dialog" class="detail-dialog"><div class="detail-header"><div id="detail-heading"></div><div class="dialog-tools"><button class="button language-switch" type="button" data-language-switch><span data-language-label lang="zh-CN">简体中文</span></button><button class="icon-button" data-close-dialog type="button" aria-label="Close details" data-i18n-aria-label="Close details"><span data-icon="close"></span></button></div></div><div id="detail-body"></div></dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

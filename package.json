@@ -1,0 +1,9 @@
+{
+  "name": "pix-desktop-electron",
+  "version": "0.9.56-h",
+  "author": "Pix",
+  "description": "Pix Desktop (Electron + React DSH-Aligned UI + Pi RPC Host)",
+  "main": "main.cjs",
+  "private": true,
+  "pixVersion": "0.9.56h"
+}

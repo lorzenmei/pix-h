@@ -1,0 +1,22 @@
+.task-completion-stack:has(.context-compaction-card) {
+  max-height: calc(100dvh - var(--pix-titlebar-height, 36px) - 40px);
+  overflow: auto;
+}
+.context-compaction-card[data-status='running'] .task-completion-check {
+  color: var(--dsw-alias-accent);
+  animation: pix-compaction-spin 1.2s linear infinite;
+}
+.context-compaction-card[data-status='failed'] { border-color: var(--pix-status-warn, #d99f00); }
+.context-compaction-card[data-status='failed'] .task-completion-check { color: var(--pix-status-warn, #d99f00); }
+.context-compaction-card[data-status='cancelled'] { border-color: var(--dsw-alias-border-strong); }
+.context-compaction-card[data-status='cancelled'] .task-completion-check { color: var(--dsw-alias-text-secondary); }
+.context-compaction-status, .context-compaction-actions { display: grid; gap: 2px; }
+.context-compaction-card .context-compaction-status strong { white-space: normal; overflow-wrap: anywhere; }
+.context-compaction-actions { flex: none; align-self: center; gap: 5px; }
+.context-compaction-phase, .context-compaction-hint, .context-compaction-error { font-size: 12px; overflow-wrap: anywhere; }
+.context-compaction-hint { color: var(--dsw-alias-text-secondary); }
+.context-compaction-card button:disabled { opacity: .55; cursor: not-allowed; }
+@keyframes pix-compaction-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .context-compaction-card[data-status='running'] .task-completion-check { animation: none; }
+}

@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "note": "pix 社区技能目录: 新增技能 = 在本仓库 skills/<name>/SKILL.md 放内容, 并在 skills 数组加一条 {name,title,desc,source,md_url}; 也可用内联 md 字段。可在 config.json 用 skills_catalog_url 换源。",
+  "skills": [
+    {
+      "name": "ego-browser",
+      "title": "ego-lite AI 并行浏览器 (ego-browser)",
+      "desc": "共享登录态、独立 Task Space 并行运行的极速 AI 浏览器自动化技能 (DOM 快照 + JS 组合执行)",
+      "source": "pix 官方",
+      "md_url": "https://raw.githubusercontent.com/lorzenmei/pix-h/main/skills/ego-browser/SKILL.md"
+    },
+    {
+      "name": "commit-helper",
+      "title": "提交信息助手",
+      "desc": "按 Conventional Commits 生成规范的 git 提交信息",
+      "source": "pix 官方",
+      "md_url": "https://raw.githubusercontent.com/lorzenmei/pix-h/main/skills/commit-helper/SKILL.md"
+    },
+    {
+      "name": "code-review",
+      "title": "代码审查清单",
+      "desc": "按清单审查变更的正确性、安全与可维护性",
+      "source": "pix 官方",
+      "md_url": "https://raw.githubusercontent.com/lorzenmei/pix-h/main/skills/code-review/SKILL.md"
+    },
+    {
+      "name": "readme-writer",
+      "title": "README 生成",
+      "desc": "为项目生成结构完整的 README(功能/安装/使用/结构)",
+      "source": "pix 官方",
+      "md_url": "https://raw.githubusercontent.com/lorzenmei/pix-h/main/skills/readme-writer/SKILL.md"
+    },
+    {
+      "name": "unit-tester",
+      "title": "单元测试生成",
+      "desc": "为指定代码生成 pytest 单元测试(正常/边界/异常)",
+      "source": "pix 官方",
+      "md_url": "https://raw.githubusercontent.com/lorzenmei/pix-h/main/skills/unit-tester/SKILL.md"
+    },
+    {
+      "name": "robot-news-digest",
+      "title": "领域新闻简报",
+      "desc": "抓取并汇总机器人数采/触觉传感领域最新 5 则资讯(免费 RSS, 无需 Key)",
+      "source": "pix 官方",
+      "md_url": "https://raw.githubusercontent.com/lorzenmei/pix-h/main/skills/robot-news-digest/SKILL.md"
+    },
+    {
+      "name": "image-studio",
+      "title": "绘图与图像理解",
+      "desc": "用 matplotlib/Pillow 编程绘制图表与处理图片; 配合原生多模态读图识别、理解、比对图片",
+      "source": "pix 官方",
+      "md_url": "https://raw.githubusercontent.com/lorzenmei/pix-h/main/skills/image-studio/SKILL.md"
+    }
+  ]
+}

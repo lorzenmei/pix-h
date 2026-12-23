@@ -1,0 +1,17 @@
+{
+  "venvPath": ".",
+  "venv": ".venv",
+  "executionEnvironments": [
+    {
+      "root": ".",
+      "extraPaths": [
+        "src",
+        "src/core",
+        "src/plugins",
+        "src/agents",
+        "src/server",
+        "assets/mcp"
+      ]
+    }
+  ]
+}

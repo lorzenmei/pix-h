@@ -1,0 +1,13 @@
+.pix-dialog:has(.pix-summary-export) { width: min(540px, calc(100vw - 32px)); }
+.pix-summary-export p { margin: 0; }
+.pix-summary-export select { width: 100%; min-width: 0; }
+.pix-summary-export > .dsw-ghost-sm { align-self: flex-start; }
+.pix-summary-export .pix-summary-preview {
+  background: var(--dsw-alias-surface-alt, var(--dsw-alias-sidebar));
+  border: 1px solid var(--dsw-alias-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.pix-summary-export footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }

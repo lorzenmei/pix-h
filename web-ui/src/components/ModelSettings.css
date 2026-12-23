@@ -1,0 +1,31 @@
+.model-settings h2 { margin: 0; }
+.model-settings p { margin: 8px 0; }
+.model-settings form > fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.model-settings-actions { flex-wrap: wrap; margin-top: 10px; }
+.model-settings-list {
+  border: 1px solid var(--dsw-alias-border, currentColor);
+  border-radius: 6px;
+  max-height: 40vh;
+  overflow: auto;
+}
+.model-settings-model { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; }
+.model-settings-model span, .model-settings-preview { overflow-wrap: anywhere; }
+.model-settings-model small { margin-inline-start: auto; flex-shrink: 0; }
+.model-settings-list > p { padding-inline: 10px; }
+.model-settings-currency { display: inline-flex; gap: 8px; align-items: center; }
+.model-settings-currency input { width: 8ch; }
+.model-settings-prices { display: grid; gap: 10px; }
+.model-settings-price {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr));
+  gap: 8px;
+  align-items: end;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--dsw-alias-border, currentColor);
+  border-radius: 6px;
+}
+.model-settings-price label { display: grid; gap: 4px; }
+.model-settings-price input { width: 100%; }
+.model-settings-price-key { grid-column: 1 / -1; }
+.model-settings-price label .dsw-input { box-sizing: border-box; min-width: 0; }

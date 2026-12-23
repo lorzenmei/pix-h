@@ -1,0 +1,246 @@
+/* Git window: a standalone BrowserWindow (window.pixDesktop.openGitWindow) */
+.gitw-body, .gitw-body #root { height: 100%; margin: 0; }
+.gitw-body { background: var(--dsw-alias-bg); }
+
+.gitw-root {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-width: 720px;
+  background: var(--dsw-alias-bg);
+  color: var(--dsw-alias-text);
+  font: 13px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+.gitw-root *, .gitw-root *::before, .gitw-root *::after { box-sizing: border-box; }
+.gitw-grow { flex: 1 1 auto; min-width: 0; }
+.gitw-muted { color: var(--dsw-alias-text-muted); font-size: 12px; }
+.gitw-empty { color: var(--dsw-alias-text-muted); font-size: 12px; padding: 10px 4px; margin: 0; }
+.gitw-pre { white-space: pre-wrap; word-break: break-word; line-height: 1.6; }
+
+/* header */
+.gitw-header {
+  display: flex; align-items: center; gap: 10px; flex: none;
+  padding: 10px 14px; border-bottom: 1px solid var(--dsw-alias-border);
+  background: var(--dsw-alias-sidebar);
+}
+.gitw-repo { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.gitw-repo strong { font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gitw-branch {
+  display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+  background: var(--dsw-alias-surface-active); color: var(--dsw-alias-accent);
+  font-weight: 600; font-size: 12px; white-space: nowrap;
+}
+.gitw-upstream { color: var(--dsw-alias-text-muted); font-size: 12px; white-space: nowrap; }
+.gitw-ahead { color: var(--pix-status-ok); font-weight: 700; }
+.gitw-behind { color: var(--pix-status-error); font-weight: 700; }
+.gitw-warn { display: inline-flex; align-items: center; gap: 4px; color: var(--pix-status-streaming); font-size: 12px; }
+.gitw-icon-btn, .gitw-mini {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  border: 1px solid var(--dsw-alias-border); border-radius: 7px;
+  background: transparent; color: var(--dsw-alias-text-secondary);
+  cursor: pointer; font: inherit;
+}
+.gitw-icon-btn { width: 28px; height: 28px; padding: 0; }
+.gitw-mini { padding: 3px 7px; font-size: 11.5px; }
+.gitw-icon-btn:hover, .gitw-mini:hover { background: var(--dsw-alias-surface-hover); color: var(--dsw-alias-text); }
+.gitw-mini:disabled, .gitw-icon-btn:disabled { opacity: .45; cursor: default; }
+.gitw-mini.warn { color: var(--pix-status-streaming); }
+
+/* main grid */
+.gitw-grid {
+  flex: 1 1 auto; min-height: 0; display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr) minmax(280px, 360px);
+}
+.gitw-changes, .gitw-side { display: flex; flex-direction: column; min-height: 0; background: var(--dsw-alias-sidebar); }
+.gitw-changes { border-right: 1px solid var(--dsw-alias-border); }
+.gitw-side { border-left: 1px solid var(--dsw-alias-border); }
+.gitw-list-head {
+  display: flex; align-items: center; gap: 8px; flex: none;
+  padding: 8px 10px; border-bottom: 1px solid var(--dsw-alias-border);
+  color: var(--dsw-alias-text-secondary); font-size: 12px;
+}
+.gitw-change-list, .gitw-commit-list, .gitw-branch-list, .gitw-pending { list-style: none; margin: 0; padding: 4px 0; overflow: auto; min-height: 0; }
+.gitw-groups { overflow-y: auto; min-height: 0; }
+.gitw-changes input[type=checkbox] { flex: none; margin: 0; accent-color: var(--dsw-alias-accent); cursor: pointer; }
+.gitw-change-list { overflow: visible; }
+.gitw-group-head {
+  display: flex; gap: 6px; align-items: center; padding: 0 10px 0 5px;
+  position: sticky; top: 0; z-index: 1; background: var(--dsw-alias-surface);
+  box-shadow: inset 0 -1px var(--dsw-alias-border);
+}
+.gitw-fold, .gitw-group-label, .gitw-file {
+  display: flex; align-items: center; min-width: 0; padding: 0; border: none;
+  font: inherit; text-align: left; color: inherit; background: transparent; cursor: pointer;
+}
+.gitw-fold { color: var(--dsw-alias-text-secondary); padding: 8px 0; }
+.gitw-fold[aria-expanded=true] svg { transform: rotate(90deg); }
+.gitw-group-label { flex: 1; gap: 4px; justify-content: space-between; min-height: 34px; font-size: 12px; font-weight: 600; }
+.gitw-group-label small { font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--dsw-alias-text-muted); }
+.gitw-change {
+  display: flex; align-items: center; gap: 7px; padding: 0 10px 0 23px;
+  border-left: 2px solid transparent;
+}
+.gitw-file { flex: 1; gap: 5px; padding: 4px 0; }
+.gitw-change:hover { background: var(--dsw-alias-surface-hover); }
+.gitw-change.active { background: var(--dsw-alias-surface-active); border-left-color: var(--dsw-alias-accent); }
+.gitw-code {
+  flex: none; width: 16px; text-align: center; font-weight: 700; font-size: 11px;
+  font-family: Consolas, monospace;
+}
+.gitw-code.dirty { color: var(--pix-status-streaming); }
+.gitw-code.staged { color: var(--pix-status-ok); }
+.gitw-code.new { color: var(--pix-status-connecting); }
+.gitw-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+
+/* diff */
+.gitw-diff { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.gitw-pane-head {
+  flex: none; padding: 8px 12px; border-bottom: 1px solid var(--dsw-alias-border);
+  color: var(--dsw-alias-text-secondary); font-size: 12px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.gitw-difftext {
+  flex: 1 1 auto; min-height: 0; margin: 0; padding: 8px 0; overflow: auto;
+  font: 12px/1.6 Consolas, "Cascadia Mono", monospace;
+  background: var(--pix-diff-bg); color: var(--pix-diff-text);
+  white-space: pre; tab-size: 4;
+}
+
+.gitw-difftext code { display: block; width: max-content; min-width: 100%; font: inherit; }
+.gitw-line { display: block; padding: 0 12px; min-height: 1.6em; }
+.gitw-lineno { display: inline-block; width: 8ch; color: inherit; font-variant-numeric: tabular-nums; }
+.gitw-lineno::after { content: attr(data-number); }
+.gitw-context .gitw-lineno, .gitw-meta { color: var(--dsw-alias-text-secondary); }
+.gitw-hunk { color: var(--pix-diff-meta-tx); padding-block: 3px; }
+.gitw-add { color: var(--pix-diff-add-tx); background: var(--pix-diff-add-bg); }
+.gitw-del { color: var(--pix-diff-del-tx); background: var(--pix-diff-del-bg); }
+
+/* side tabs */
+.gitw-tabs { display: flex; flex: none; border-bottom: 1px solid var(--dsw-alias-border); }
+.gitw-tabs button {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 8px; border: 0; border-bottom: 2px solid transparent; background: transparent;
+  color: var(--dsw-alias-text-secondary); font: inherit; cursor: pointer;
+}
+.gitw-tabs button.active { color: var(--dsw-alias-text); border-bottom-color: var(--dsw-alias-accent); }
+.gitw-history, .gitw-branches { display: flex; flex-direction: column; min-height: 0; }
+.gitw-input {
+  width: 100%; padding: 5px 8px; border-radius: 6px;
+  border: 1px solid var(--dsw-alias-border-strong);
+  background: var(--dsw-alias-surface); color: var(--dsw-alias-text);
+  font: inherit; font-size: 12px;
+}
+.gitw-branches > .gitw-input { margin: 8px 10px; width: calc(100% - 20px); }
+.gitw-commit { padding: 8px 10px; border-bottom: 1px solid var(--dsw-alias-border); }
+.gitw-commit-top { display: flex; align-items: baseline; gap: 6px; }
+.gitw-commit-top code { color: var(--dsw-alias-accent); font-size: 11.5px; }
+.gitw-commit-subject { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gitw-commit-meta {
+  display: flex; align-items: center; gap: 6px; margin-top: 2px;
+  color: var(--dsw-alias-text-muted); font-size: 11px;
+}
+.gitw-refs { color: var(--pix-status-ok); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
+.gitw-branch-item {
+  display: flex; align-items: center; gap: 6px; padding: 5px 10px;
+  color: var(--dsw-alias-text-secondary);
+}
+.gitw-branch-item.current { color: var(--dsw-alias-text); background: var(--dsw-alias-surface-active); }
+.gitw-branch-item .gitw-path { flex: 1; direction: ltr; }
+.gitw-remote-tag {
+  flex: none; font-size: 10px; padding: 0 5px; border-radius: 999px;
+  border: 1px solid var(--dsw-alias-border-strong); color: var(--dsw-alias-text-muted);
+}
+
+/* commit bar */
+.gitw-commitbar {
+  flex: none; display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 14px; border-top: 1px solid var(--dsw-alias-border);
+  background: var(--dsw-alias-sidebar);
+}
+.gitw-message {
+  width: 100%; min-height: 54px; max-height: 140px; resize: vertical;
+  padding: 8px 10px; border-radius: 8px;
+  border: 1px solid var(--dsw-alias-border-strong);
+  background: var(--dsw-alias-surface); color: var(--dsw-alias-text);
+  font: inherit; line-height: 1.5;
+}
+.gitw-message:focus, .gitw-input:focus { outline: none; border-color: var(--dsw-alias-accent); }
+.gitw-commit-actions { display: flex; align-items: center; gap: 8px; }
+.gitw-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 6px 14px; border-radius: 8px; font: inherit; font-size: 12.5px;
+  border: 1px solid var(--dsw-alias-border-strong);
+  background: var(--dsw-alias-surface); color: var(--dsw-alias-text);
+  cursor: pointer; white-space: nowrap;
+}
+.gitw-btn:hover { background: var(--dsw-alias-surface-hover); }
+.gitw-btn:disabled { opacity: .45; cursor: default; }
+.gitw-btn.primary { background: var(--dsw-alias-accent); border-color: var(--dsw-alias-accent); color: #fff; }
+.gitw-btn.primary:hover { background: var(--dsw-alias-accent-hover); }
+.gitw-btn.danger { border-color: var(--pix-stop-bg); color: var(--pix-stop-bg); }
+.gitw-btn.ai {
+  border-color: var(--dsw-alias-accent); color: var(--dsw-alias-accent);
+  background: var(--dsw-alias-surface-active);
+}
+
+/* dialogs */
+.gitw-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.gitw-form { display: grid; gap: 10px; }
+.gitw-form label { display: grid; gap: 4px; color: var(--dsw-alias-text-secondary); font-size: 12px; }
+.gitw-check { display: flex !important; align-items: center; gap: 6px; }
+.gitw-warnbox {
+  display: flex; align-items: flex-start; gap: 6px; margin: 10px 0 0;
+  padding: 8px 10px; border-radius: 8px;
+  background: color-mix(in srgb, var(--pix-status-streaming) 14%, transparent);
+  color: var(--pix-status-streaming); font-size: 12px;
+}
+.gitw-pending { max-height: 150px; border: 1px solid var(--dsw-alias-border); border-radius: 8px; margin-top: 6px; }
+.gitw-pending li { display: flex; gap: 8px; padding: 4px 9px; font-size: 12px; }
+.gitw-pending code { color: var(--dsw-alias-accent); flex: none; }
+.gitw-output {
+  max-height: 160px; overflow: auto; margin: 10px 0 0; padding: 8px 10px;
+  border-radius: 8px; background: var(--dsw-alias-code-bg); color: var(--dsw-alias-text-secondary);
+  font: 11.5px/1.5 Consolas, monospace; white-space: pre-wrap; word-break: break-word;
+}
+
+/* toasts */
+.gitw-toast {
+  position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 8px; z-index: 50;
+  max-width: 80vw; padding: 7px 12px; border-radius: 8px;
+  font-size: 12.5px; box-shadow: var(--dsw-elevation-panel);
+  background: var(--dsw-alias-surface-alt); border: 1px solid var(--dsw-alias-border-strong);
+}
+.gitw-toast.ok { color: var(--pix-status-ok); }
+.gitw-toast.error { color: var(--pix-status-error); }
+.gitw-toast button { border: 0; background: transparent; color: inherit; cursor: pointer; display: inline-flex; }
+
+/* AI push */
+.gitw-ai-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.gitw-ai-state { font-weight: 650; }
+.gitw-ai-state.connecting, .gitw-ai-state.running { color: var(--dsw-alias-accent); }
+.gitw-ai-state.done { color: var(--pix-status-ok); }
+.gitw-ai-state.error { color: var(--pix-status-error); }
+.gitw-ai-log {
+  height: min(46vh, 380px); overflow: auto; padding: 10px;
+  border-radius: 8px; background: var(--dsw-alias-code-bg);
+  font: 12px/1.6 Consolas, "Cascadia Mono", monospace;
+}
+.gitw-ai-line { white-space: pre-wrap; word-break: break-word; }
+.gitw-ai-line.text { color: var(--dsw-alias-text); }
+.gitw-ai-line.info { color: var(--dsw-alias-text-muted); }
+.gitw-ai-line.tool { color: var(--pix-status-connecting); }
+.gitw-ai-line.out { color: var(--dsw-alias-text-secondary); opacity: .85; }
+.gitw-ai-line.error { color: var(--pix-status-error); }
+.gitw-ai-ask {
+  margin-top: 10px; padding: 10px; border-radius: 8px;
+  border: 1px solid var(--dsw-alias-border-strong); background: var(--dsw-alias-surface-alt);
+}
+.gitw-ai-options { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.spin { animation: gitw-spin 1s linear infinite; }
+@keyframes gitw-spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 980px) {
+  .gitw-grid { grid-template-columns: minmax(210px, 260px) minmax(0, 1fr); }
+  .gitw-side { display: none; }
+}

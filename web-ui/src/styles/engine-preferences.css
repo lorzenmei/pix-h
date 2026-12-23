@@ -1,0 +1,68 @@
+.engine-preferences {
+  display: grid;
+  gap: 12px;
+  padding: 4px 0;
+  min-width: 0;
+}
+.engine-tabs,
+.engine-server-name,
+.engine-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.engine-tabs button[aria-pressed="true"] {
+  border-color: var(--dsw-alias-accent);
+  color: var(--dsw-alias-accent);
+}
+.engine-note {
+  margin: 0;
+  line-height: 1.5;
+}
+.engine-card {
+  display: grid;
+  gap: 0;
+}
+.engine-card h3 {
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+.engine-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+}
+.engine-field .dsw-muted {
+  margin-top: 4px;
+  line-height: 1.5;
+}
+.engine-field + .engine-field {
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+.engine-field select {
+  max-width: 165px;
+}
+.engine-field input[type="checkbox"] {
+  accent-color: var(--dsw-alias-accent);
+}
+.engine-server {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.engine-server summary {
+  cursor: pointer;
+  font-size: 12px;
+  margin-top: 6px;
+}
+.engine-tool-list {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+  font-size: 12px;
+}
+@media (max-width: 460px) {
+  .engine-field:has(select) { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .engine-field select { max-width: 100%; justify-self: start; }
+}
