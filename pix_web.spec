@@ -110,6 +110,10 @@ a = Analysis(
     optimize=0,
 )
 
+# Directory data collection also picks up local caches created by tests/compileall.
+# Ship the MCP source files, not stale bytecode with developer-machine paths.
+a.datas = [entry for entry in a.datas if "__pycache__" not in Path(entry[0]).parts]
+
 pyz = PYZ(a.pure)
 
 exe = EXE(

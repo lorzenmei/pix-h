@@ -1,5 +1,5 @@
 @echo off
-chcp 65001 >nul
+setlocal EnableExtensions
 REM ============================================================
 REM  pix - one-command venv bootstrap (idempotent)
 REM  Creates .venv if missing, installs runtime + build deps.
@@ -9,41 +9,34 @@ cd /d "%~dp0\.."
 
 if exist ".venv\Scripts\python.exe" goto :install
 
-echo [INFO] .venv not found, creating with system Python ...
-where python >nul 2>&1
+echo [INFO] Creating local Python 3.11 environment ...
+python -c "import sys; sys.exit(sys.version_info[:2] != (3, 11))" >nul 2>&1
 if not errorlevel 1 (
     python -m venv .venv
-    goto :created
+) else (
+    py -3.11 -m venv .venv
 )
-where py >nul 2>&1
-if not errorlevel 1 (
-    py -3 -m venv .venv
-    goto :created
-)
-echo [FAIL] Python 3.10+ not found in PATH. Install it first.
-pause & exit /b 1
-
-:created
-if not exist ".venv\Scripts\python.exe" (
-    echo [FAIL] Failed to create .venv
-    pause & exit /b 1
+if errorlevel 1 (
+    echo [FAIL] Could not create .venv. Install Python 3.11 x64 with venv and pip.
+    exit /b 1
 )
 
 :install
 set "PYTHON=.venv\Scripts\python.exe"
 echo [INFO] Python: %PYTHON%
-"%PYTHON%" --version
+"%PYTHON%" -c "import sys; print(sys.version); sys.exit(sys.prefix == sys.base_prefix)"
+if errorlevel 1 (
+    echo [FAIL] Invalid .venv. Back it up and recreate it with Python 3.11 x64.
+    exit /b 1
+)
 
-echo [INFO] Upgrading pip ...
-"%PYTHON%" -m pip install --upgrade pip -q || (echo [FAIL] pip upgrade failed & pause & exit /b 1)
-
-echo [INFO] Installing requirements.txt + requirements-dev.txt ...
-"%PYTHON%" -m pip install -r requirements.txt -r requirements-dev.txt || (echo [FAIL] pip install failed & pause & exit /b 1)
-
-"%PYTHON%" -c "import PySide6, PyInstaller" || (echo [FAIL] dependency self-check failed & pause & exit /b 1)
-
-echo.
-echo [OK] .venv ready: PySide6 + PyInstaller installed.
-echo      Run app : .venv\Scripts\python.exe main.py
-echo      Build   : build\build_onefile.bat
-pause
+REM requirements-dev.txt includes requirements.txt. Never install into global Python.
+echo [INFO] Checking runtime and packaging requirements ...
+"%PYTHON%" -m pip install --disable-pip-version-check --no-input --quiet -r requirements-dev.txt
+if errorlevel 1 (
+    echo [FAIL] Could not install requirements-dev.txt. Check the pip error above.
+    exit /b 1
+)
+"%PYTHON%" -m pip check || exit /b 1
+"%PYTHON%" -c "import aiohttp, imageio_ffmpeg, PyInstaller; print('[OK] PyInstaller', PyInstaller.__version__)" || exit /b 1
+exit /b 0

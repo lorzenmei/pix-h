@@ -21,6 +21,15 @@ REM    pix_web_V{version}.exe                        (Browser Edition, onefile)
 REM    Pix-H_V{version}.exe, next to main.py         (Electron Desktop Edition)
 REM ============================================================
 
+REM Keep errors visible when launched by double-click; scripted builds never pause.
+if not "%~1"=="" goto :build
+call :build
+if not errorlevel 1 exit /b 0
+echo [ERROR] Packaging stopped. Review the error above before closing this window.
+pause
+exit /b 1
+
+:build
 set "MODE=%~1"
 if "%MODE%"=="" set "MODE=all"
 if /I not "%MODE%"=="all" if /I not "%MODE%"=="web" if /I not "%MODE%"=="electron" set "MODE=all"
@@ -46,8 +55,25 @@ if exist "%STALE_DIR%\" (
     rd "%STALE_DIR%" 2>nul
 )
 
+echo [0/4] Check build environment ...
+for %%F in (scripts\setup_venv.bat requirements.txt requirements-dev.txt src\core\version.py pix_web_main.py pix_web.spec assets\pix.ico assets\pix.png web-ui\package.json web-ui\package-lock.json) do (
+    if not exist "%%F" (
+        echo [ERROR] Missing build input: %%F
+        goto :fail
+    )
+)
+where node.exe >nul 2>&1 || (echo [ERROR] Install Node.js 24 and npm. & goto :fail)
+where npm.cmd >nul 2>&1 || (echo [ERROR] npm.cmd not found in PATH. & goto :fail)
+call scripts\setup_venv.bat
+if errorlevel 1 goto :fail
 set "PY=%~dp0.venv\Scripts\python.exe"
-if not exist "%PY%" set "PY=python"
+set "PYTHONDONTWRITEBYTECODE=1"
+call :ensure_node web-ui .bin\tsc.cmd .bin\vite.cmd @esbuild\win32-x64\esbuild.exe
+if errorlevel 1 goto :fail
+if /I not "%MODE%"=="web" (
+    call :ensure_desktop
+    if errorlevel 1 goto :fail
+)
 echo [pix-web-build] Mode: %MODE%
 echo [pix-web-build] Package: %PACK% (PIX_BUILD_ONEFILE=%ONEFILE%)
 echo [pix-web-build] Python: %PY%
@@ -74,14 +100,6 @@ echo [pix-web-build] Version: %PIX_VER%
 echo.
 echo [1/4] Build React + TypeScript Web UI (web-ui/dist) ...
 pushd web-ui
-if not exist "node_modules" (
-    echo Installing web-ui dependencies ...
-    call npm install --no-audit --no-fund
-    if errorlevel 1 (
-        popd
-        goto :fail
-    )
-)
 call npm run build
 if errorlevel 1 (
     popd
@@ -238,17 +256,6 @@ echo.
 echo [4/4] Package Electron Desktop via electron-builder ...
 set "PIX_BUILD_PYTHON=%PY%"
 pushd desktop-electron
-if not exist "node_modules\electron" (
-    echo Installing electron and electron-builder ...
-    call npm install --no-audit --no-fund
-    if errorlevel 1 (
-        popd
-        goto :fail
-    )
-)
-if "%ELECTRON_MIRROR%"=="" set "ELECTRON_MIRROR=https://cdn.npmmirror.com/binaries/electron/"
-if "%ELECTRON_CUSTOM_DIR%"=="" set "ELECTRON_CUSTOM_DIR=35.7.5"
-if "%ELECTRON_BUILDER_BINARIES_MIRROR%"=="" set "ELECTRON_BUILDER_BINARIES_MIRROR=https://cdn.npmmirror.com/binaries/electron-builder-binaries/"
 call npm run dist
 if errorlevel 1 (
     popd
@@ -291,3 +298,36 @@ exit /b 0
 echo.
 echo [ERROR] Build failed. See log above.
 exit /b 1
+
+:ensure_node
+for %%F in (%2 %3 %4) do if not exist "%~1\node_modules\%%F" goto :install_node
+exit /b 0
+
+:install_node
+echo [INFO] Restoring %~1 dependencies from package-lock.json ...
+call npm --prefix "%~1" ci --no-audit --no-fund --prefer-offline
+if errorlevel 1 exit /b 1
+for %%F in (%2 %3 %4) do if not exist "%~1\node_modules\%%F" (
+    echo [ERROR] Missing after npm ci: %~1\node_modules\%%F
+    exit /b 1
+)
+exit /b 0
+
+:ensure_desktop
+for %%F in (assets\splash.bmp desktop-electron\package.json desktop-electron\package-lock.json desktop-electron\build.cjs) do if not exist "%%F" (
+    echo [ERROR] Missing desktop input: %%F
+    exit /b 1
+)
+if not defined ELECTRON_MIRROR set "ELECTRON_MIRROR=https://cdn.npmmirror.com/binaries/electron/"
+if not defined ELECTRON_CUSTOM_DIR for /f %%V in ('node -p "require('./desktop-electron/package-lock.json').packages['node_modules/electron'].version"') do set "ELECTRON_CUSTOM_DIR=%%V"
+if not defined ELECTRON_BUILDER_BINARIES_MIRROR set "ELECTRON_BUILDER_BINARIES_MIRROR=https://cdn.npmmirror.com/binaries/electron-builder-binaries/"
+call :ensure_node desktop-electron electron\install.js electron-builder\package.json .bin\electron-builder.cmd
+if errorlevel 1 exit /b 1
+REM npm can skip postinstall even when electron/package.json exists.
+node desktop-electron\node_modules\electron\install.js
+if errorlevel 1 exit /b 1
+if not exist "desktop-electron\node_modules\electron\dist\electron.exe" (
+    echo [ERROR] Electron runtime missing. Check ELECTRON_SKIP_BINARY_DOWNLOAD, network and mirror settings.
+    exit /b 1
+)
+exit /b 0
