@@ -17,3 +17,9 @@
 > 以上为授权摘要。完整条款见[英文许可证](LICENSE)和[中文译文](LICENSE_CN.md)。
 
 Pix-H is a Pi desktop assistant. The “x” symbolizes infinite possibilities.
+
+## 项目维护
+
+Pix-H 目前由 [lorzenmei](https://github.com/lorzenmei) 独立维护，负责代码审核、问题处理和版本发布。后续开发与发布以 [lorzenmei/pix-h](https://github.com/lorzenmei/pix-h) 为准。欢迎通过 [Issues](https://github.com/lorzenmei/pix-h/issues) 反馈问题，或提交 Pull Request 参与开发。
+
+**早期贡献致谢**：本仓库以 Pix-H 0.9.94 为起点。感谢 lorzenmei、GLGDLY、WilL 和 Gary Leung 在早期开发中的贡献。
