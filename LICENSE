@@ -1,21 +1,446 @@
-MIT License
+Pix-H Community License
+Version 1.0
 
-Copyright (c) 2026 lorzenmei
+Copyright (c) 2026 lorzenmei and respective contributors.
+All rights reserved except as expressly granted herein.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Project: Pix-H
+Repository: https://github.com/lorzenmei/pix-h
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+1. PURPOSE
+
+Pix-H is developed to empower developers, individuals, researchers,
+educators, and organizations through accessible AI-assisted tools.
+
+This License is intended to encourage learning, innovation,
+collaboration, and productive use of Pix-H while protecting the
+Software against unauthorized commercial exploitation.
+
+Users are encouraged to create commercial value WITH Pix-H,
+but may not commercially exploit Pix-H ITSELF except as expressly
+permitted under this License or a separate written agreement.
+
+
+2. DEFINITIONS
+
+"Software" means the Pix-H source code, executable files,
+documentation, and other materials distributed under this License,
+including modifications and derivative works thereof, but excluding
+third-party materials governed by separate licenses.
+
+"Licensor" means the copyright holders or authorized parties
+granting rights under this License.
+
+"You" means any individual or legal entity exercising rights
+under this License.
+
+"Derivative Work" means a work based upon the Software that
+incorporates, modifies, adapts, or substantially reproduces
+copyright-protected portions of the Software.
+
+"Internal Use" means use of the Software by an individual or
+organization, including its employees and contractors, for its
+own activities, operations, research, development, or production,
+without providing the Software itself as a commercial product
+or service to third parties.
+
+"Commercial Distribution" means distributing, selling, licensing,
+renting, or otherwise making the Software or a Derivative Work
+available to third parties for direct or indirect commercial
+consideration.
+
+"Commercial Hosted Service" means a hosted, managed, cloud-based,
+or network-accessible service that provides third parties with
+access to the Software or substantial functionality of the
+Software as a commercial offering.
+
+
+3. GRANT OF LICENSE
+
+Subject to compliance with this License, the Licensor grants You
+a worldwide, non-exclusive, royalty-free license to:
+
+a. Download, install, execute, and use the Software.
+
+b. Access, inspect, study, and learn from the source code.
+
+c. Modify, adapt, and create Derivative Works of the Software.
+
+d. Use the Software for personal, educational, academic,
+   scientific, research, and development purposes.
+
+e. Use the Software for commercial work, professional activities,
+   and Internal Use within businesses and organizations.
+
+f. Deploy the Software on personal devices, private servers,
+   and internal organizational infrastructure.
+
+g. Fork the repository and participate in community development,
+   including submitting issues, suggestions, and contributions.
+
+h. Redistribute the Software and Derivative Works for
+   non-commercial purposes, subject to Section 6.
+
+The permissions granted under this Section do not require
+payment of license fees.
+
+
+4. PERMITTED COMMERCIAL ACTIVITIES
+
+The following activities are expressly permitted without
+additional commercial authorization:
+
+a. Using Pix-H as a productivity tool in commercial environments.
+
+b. Using Pix-H to develop commercial software, applications,
+   websites, products, or other independent works.
+
+c. Using Pix-H to perform paid professional work, consulting,
+   freelance development, design, or other services.
+
+d. Using Pix-H within a company, enterprise, institution, or
+   organization for its own internal business operations.
+
+e. Using Pix-H to generate documents, source code, images,
+   designs, reports, analyses, or other work products that
+   may be sold or commercially exploited.
+
+f. Developing and distributing independent plugins, extensions,
+   integrations, and tools, including commercial ones, provided
+   that they do not incorporate protected portions of the
+   Software without authorization and comply with applicable
+   interface and SDK licenses.
+
+g. Providing paid training, consulting, technical support, or
+   installation assistance related to Pix-H, provided that the
+   Software itself is not sold, commercially redistributed, or
+   offered as a Commercial Hosted Service.
+
+For clarity, earning income through work performed WITH Pix-H
+does not, by itself, constitute unauthorized commercial
+exploitation of Pix-H.
+
+
+5. RESTRICTED COMMERCIAL ACTIVITIES
+
+Except as expressly permitted by this License or authorized
+through a separate written commercial agreement with the
+Licensor, You may not:
+
+a. Sell, rent, lease, sublicense, or commercially distribute
+   the Software or Derivative Works.
+
+b. Repackage, rebrand, or modify the Software for commercial
+   resale or commercial redistribution.
+
+c. Incorporate the Software or protected portions of it into
+   a commercial product that is distributed, licensed, or
+   provided to third parties.
+
+d. Offer the Software or Derivative Works as a paid SaaS
+   platform, hosted AI assistant, managed cloud service,
+   commercial API service, or other Commercial Hosted Service.
+
+e. Bundle the Software with a commercial product or service
+   where access to the Software forms part of the commercial
+   offering.
+
+f. Charge third parties for access to the Software or its
+   substantially equivalent hosted functionality.
+
+g. Circumvent these restrictions by distributing a free version
+   of the Software as part of a paid subscription, membership,
+   hardware package, or other commercial offering.
+
+h. Distribute the Software or Derivative Works under licensing
+   terms that purport to grant rights prohibited by this License.
+
+These restrictions do not prohibit the development of
+independent software that does not incorporate or derive from
+copyright-protected portions of Pix-H.
+
+
+6. NON-COMMERCIAL REDISTRIBUTION
+
+You may redistribute the Software and Derivative Works for
+non-commercial purposes, provided that You:
+
+a. Include a complete copy of this License.
+
+b. Retain all applicable copyright notices, attribution notices,
+   and third-party license notices.
+
+c. Clearly identify any material modifications You have made.
+
+d. Do not misrepresent the origin, authorship, ownership, or
+   official status of the Software.
+
+e. Do not impose terms that conflict with the rights and
+   restrictions established by this License.
+
+f. Make the covered Software and your modifications to it
+   available to recipients under this License, except for
+   third-party components governed by separate licenses.
+
+g. Do not use the name, logo, or branding of Pix-H in a manner
+   that implies official endorsement or affiliation without
+   prior authorization.
+
+Each recipient receives the rights granted under this License
+directly from the applicable rights holders.
+
+
+7. OWNERSHIP OF USER-GENERATED CONTENT
+
+The Licensor does not claim ownership of documents, source code,
+images, designs, reports, analyses, or other content created by
+You through the use of the Software solely because such content
+was created using Pix-H.
+
+You may use, modify, distribute, license, or commercially exploit
+such content without additional restrictions imposed by this
+License, subject to:
+
+a. Applicable laws and regulations.
+
+b. The rights of third parties.
+
+c. The applicable terms and policies of AI model providers,
+   API providers, and other external services.
+
+d. Any separate license applicable to material incorporated
+   into the generated content.
+
+This Section does not grant ownership of or additional rights
+to any portion of Pix-H itself.
+
+
+8. PLUGINS AND EXTENSIONS
+
+The Licensor encourages the development of an open and
+collaborative plugin and extension ecosystem.
+
+Independent plugins, extensions, skills, MCP servers,
+integrations, and compatible tools may be developed and
+distributed under licenses chosen by their respective authors,
+including commercial licenses.
+
+Using publicly documented interfaces, APIs, protocols, or
+extension mechanisms does not, by itself, cause an independent
+plugin or extension to become subject to this License.
+
+Any separately licensed SDK or development toolkit remains
+subject to its own license.
+
+This Section does not authorize the unauthorized incorporation
+or redistribution of protected Pix-H source code.
+
+
+9. COPYRIGHT AND INTELLECTUAL PROPERTY
+
+The Software remains the intellectual property of its
+respective copyright holders.
+
+This License does not transfer ownership of the Software,
+copyrights, trademarks, patents, or other intellectual
+property rights.
+
+All rights not expressly granted under this License are
+reserved by their respective rights holders.
+
+Nothing in this License restricts rights that cannot lawfully
+be restricted under applicable law.
+
+
+10. TRADEMARKS AND BRANDING
+
+The name "Pix-H", its logos, icons, and associated branding
+remain the property of their respective rights holders.
+
+This License does not grant permission to use such names,
+logos, or branding for commercial promotion, impersonation,
+or to suggest official endorsement or affiliation.
+
+Reasonable descriptive references to Pix-H, including
+attribution and compatibility statements, are permitted,
+provided that they are accurate and not misleading.
+
+Modified versions must not be represented as official Pix-H
+releases without authorization.
+
+
+11. THIRD-PARTY COMPONENTS
+
+The Software may include or interact with third-party
+libraries, frameworks, AI models, APIs, plugins, tools,
+and other external components.
+
+Such components remain subject to their respective licenses,
+terms of service, and copyright notices.
+
+Nothing in this License overrides, replaces, or restricts
+rights independently granted under applicable third-party
+licenses.
+
+You are responsible for complying with applicable third-party
+licenses and service agreements when using those components.
+
+
+12. COMMUNITY CONTRIBUTIONS
+
+Community contributions are welcome.
+
+Contributors retain ownership of their respective contributions
+unless otherwise agreed in writing.
+
+By intentionally submitting a contribution for inclusion in
+the Software, You agree to license your contribution under
+this License, unless a separate written contribution agreement
+provides otherwise.
+
+You represent that You have the necessary rights to submit
+the contribution and grant the applicable permissions.
+
+Additional rights required for alternative or commercial
+licensing of contributions must be obtained through separate
+agreements where necessary.
+
+
+13. COMMERCIAL LICENSING
+
+Organizations and individuals seeking to engage in activities
+restricted under Section 5 may request a separate commercial
+license from the Licensor.
+
+Commercial licensing may include, without limitation:
+
+- Commercial redistribution;
+- White-label distribution;
+- Commercial product integration;
+- OEM distribution;
+- Commercial SaaS deployment;
+- Managed hosting;
+- Enterprise customization;
+- Other separately negotiated commercial rights.
+
+Commercial authorization must be obtained in writing before
+engaging in restricted commercial activities.
+
+For commercial licensing inquiries, please contact the project
+maintainer through the official repository:
+
+https://github.com/lorzenmei/pix-h
+
+Nothing in this Section requires the Licensor to grant a
+commercial license or provide commercial support.
+
+
+14. DISCLAIMER OF WARRANTY
+
+THE SOFTWARE IS PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT
+WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE, ACCURACY, SECURITY, RELIABILITY, AND
+NON-INFRINGEMENT.
+
+THE LICENSOR DOES NOT WARRANT THAT THE SOFTWARE WILL BE
+ERROR-FREE, UNINTERRUPTED, SECURE, OR SUITABLE FOR ANY
+PARTICULAR PURPOSE.
+
+THE SOFTWARE MAY INTERACT WITH AI MODELS, EXTERNAL SERVICES,
+LOCAL FILES, OPERATING SYSTEMS, COMMAND EXECUTION ENVIRONMENTS,
+AND NETWORK RESOURCES.
+
+YOU ARE RESPONSIBLE FOR REVIEWING AI-GENERATED OUTPUT,
+PROTECTING YOUR DATA, MANAGING YOUR CREDENTIALS, AND
+IMPLEMENTING APPROPRIATE SECURITY PRECAUTIONS.
+
+
+15. LIMITATION OF LIABILITY
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO
+EVENT SHALL THE LICENSOR, COPYRIGHT HOLDERS, OR CONTRIBUTORS
+BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY,
+INCLUDING BUT NOT LIMITED TO DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES ARISING FROM
+OR RELATED TO:
+
+- THE USE OR INABILITY TO USE THE SOFTWARE;
+- LOSS OR CORRUPTION OF DATA;
+- LOSS OF PROFITS OR BUSINESS INTERRUPTION;
+- SECURITY INCIDENTS OR UNAUTHORIZED ACCESS;
+- AI-GENERATED ERRORS OR INACCURATE OUTPUT;
+- AUTOMATED ACTIONS OR COMMAND EXECUTION;
+- THIRD-PARTY SERVICES OR API CHARGES;
+- ANY OTHER MATTER RELATED TO THE SOFTWARE.
+
+THIS LIMITATION APPLIES WHETHER THE CLAIM ARISES IN CONTRACT,
+TORT, OR OTHERWISE, EXCEPT TO THE EXTENT THAT SUCH LIABILITY
+CANNOT LAWFULLY BE EXCLUDED OR LIMITED.
+
+
+16. TERM AND TERMINATION
+
+This License remains effective for the version of the Software
+You received for as long as You comply with its terms.
+
+If You violate this License, your rights under it will
+terminate if You fail to remedy the violation within thirty
+(30) days after receiving written notice of the violation.
+
+Upon termination, You must cease exercising rights granted
+by this License and discontinue unauthorized use and
+distribution of the Software.
+
+Termination does not affect the rights of recipients who
+remain in compliance with this License.
+
+Sections concerning intellectual property, disclaimers,
+limitations of liability, and accrued obligations survive
+termination to the extent applicable.
+
+
+17. LICENSE UPDATES
+
+The Licensor may publish revised versions of this License
+for future releases of the Software.
+
+A later revision does not retroactively change the license
+applicable to a version of the Software already lawfully
+received under this License.
+
+Each release remains governed by the license distributed
+with that release, unless the applicable rights holders
+expressly provide otherwise and You agree to such change.
+
+
+18. SEVERABILITY
+
+If any provision of this License is found to be invalid or
+unenforceable, the remaining provisions will continue in
+effect to the maximum extent permitted by applicable law.
+
+Failure to enforce any provision of this License does not
+constitute a waiver of that provision.
+
+
+19. LANGUAGE
+
+This License is written in English.
+
+Translations may be provided for convenience. In the event
+of any inconsistency between the English version and a
+translation, the English version shall prevail to the extent
+permitted by applicable law.
+
+
+END OF TERMS AND CONDITIONS
+
+
+Pix-H — Empowering Developers, Inspiring Possibilities.
+
+Free to use.
+Free to learn.
+Free to create.
+Built for the community.
