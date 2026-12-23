@@ -152,7 +152,7 @@ async function run() {
     })
     assert.equal(validation.status, 0, validation.stderr || String(validation.error))
 
-    await js('document.querySelector(".screenshot-draft button").click()')
+    await js('document.querySelector(".screenshot-draft .screenshot-remove-btn").click()')
     await until(() => js('!document.querySelector(".screenshot-draft img")'), 'draft removed')
     await js('document.getElementById("preferences").click()')
     await until(() => js('document.documentElement.lang === "en"'), 'English locale applied')

@@ -21,7 +21,6 @@ from bootstrap_paths import setup_paths
 setup_paths(ROOT)
 import dsh_gateway
 import dsh_sidecar as sidecar
-from tests import focus_repro
 from plugin_inventory import PluginInventory, sidecar_item
 
 _FIXED_CORS = {'Access-Control-Allow-Origin': 'fixture://agentero-live', 'Access-Control-Allow-Headers': '*',
@@ -348,9 +347,13 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(out.is_file(), f'rc={proc.returncode}\nSTDOUT:{proc.stdout[-1200:]}\nSTDERR:{proc.stderr[-2500:]}')
         return json.loads(out.read_text(encoding='utf8'))
 
-    @unittest.skipUnless(os.environ.get('PIX_TEST_AGENTERO_UPSTREAM') == '1' and focus_repro.available(),
+    @unittest.skipUnless(os.environ.get('PIX_TEST_AGENTERO_UPSTREAM') == '1',
                          'opt-in: built web UI, Electron and the pinned local Agentero bundle')
     def _check_app_survives_uninstall(self, grant: bool) -> None:
+        # The optional upstream harness is not part of the community source archive.
+        from tests import focus_repro
+        if not focus_repro.available():
+            self.skipTest('requires built UI, Electron and the pinned Agentero bundle')
         result = focus_repro.run(grant=grant)
         steps = result['steps']
         self.assertNotIn('fatal', result, result)

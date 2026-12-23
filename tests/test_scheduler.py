@@ -80,7 +80,11 @@ class SchedulerRuntimeTests(unittest.IsolatedAsyncioTestCase):
         def compaction_busy(_):
             return False
         self.rt.compaction_busy = compaction_busy
-        t = store.create_task("Daily report", "Summarize yesterday", repeat_mode="daily", time_str="23:59")
+        # A fresh checkout has no user settings or provider catalog to snapshot.
+        settings = {"defaultProvider": "fixture", "defaultModel": "writer", "defaultThinkingLevel": "high"}
+        with patch.object(config_store, "read_settings", return_value=settings), \
+             patch.object(store, "get_model_supported_reasoning_levels", return_value=(["high"], "high")):
+            t = store.create_task("Daily report", "Summarize yesterday", repeat_mode="daily", time_str="23:59")
         store.update_task(t["id"], next_run_at=time.time() - 1)
         fired = await self.rt.tick()
         self.assertEqual(fired, t["id"])
@@ -94,7 +98,7 @@ class SchedulerRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(s._compaction_busy, compaction_busy)
         self.assertEqual(self.host.active_hubs, {hub})
         # create_task snapshots the current model at creation time (Pix behaviour) → applied per run.
-        self.assertEqual(s._rpc_reply.await_args.args[0]["type"], "set_model")
+        s._rpc_reply.assert_awaited_with({"type": "set_model", "provider": "fixture", "modelId": "writer"})
         # The task captures the current reasoning level at creation (Pix behaviour) and reapplies it.
         self.assertEqual(s.send_cmd.await_args.args[0]["type"], "set_thinking_level")
         self.assertEqual(s.send_cmd.await_args.args[0]["level"], store.get_task(t["id"])["reasoning_effort"])

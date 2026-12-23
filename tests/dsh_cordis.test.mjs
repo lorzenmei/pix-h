@@ -34,8 +34,8 @@ function fixture(t, plan = false) {
     return res.json();
   };
   const health = () => request('health');
-  const waitFor = async fn => {
-    for (let i = 0; i < 100; i++) {
+  const waitFor = async (fn, attempts = 100) => {
+    for (let i = 0; i < attempts; i++) {
       if (fn()) return;
       await sleep(20);
     }
@@ -63,7 +63,8 @@ function fixture(t, plan = false) {
         if (match) origin = 'http://127.0.0.1:' + match[1];
       });
       proc.stderr.on('data', data => { stderr += data; });
-      await waitFor(() => origin);
+      // Cold Node startup on Windows can take longer than a normal state update.
+      await waitFor(() => origin, 400);
       return health();
     },
     async reload(plugins) {

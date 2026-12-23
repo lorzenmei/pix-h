@@ -39,6 +39,9 @@ _merge_backup_icons/
 /desktop-electron/node_modules/
 /dist_electron/
 /dist_web_sidecar/
+/build_web_tmp/
+/dist_web_tmp/
+/SHA256SUMS.txt
 /pix_web_V[0-9]*/
 
 # 打包用 ffmpeg 压缩副本（由 pix_web.spec 自动生成，勿入库）

@@ -118,11 +118,11 @@ test('groupSessionsByTime groups sessions into Pinned, Ongoing, Today, Yesterday
 test('resolveStatusMeta maps native Pix status bar labels and tones without spinners or tool details', () => {
   const tr = (zh, en) => en ?? zh
   assert.deepEqual(resolveStatusMeta('disconnected'), { tone: 'idle', label: '● 未连接' })
-  assert.deepEqual(resolveStatusMeta('connecting'), { tone: 'connecting', label: '● 连接中…' })
+  assert.deepEqual(resolveStatusMeta('connecting'), { tone: 'connecting', label: '● 连接中' })
   assert.deepEqual(resolveStatusMeta('idle'), { tone: 'ok', label: '● 空闲' })
   assert.deepEqual(resolveStatusMeta('running'), { tone: 'streaming', label: '● 运行中' })
-  assert.deepEqual(resolveStatusMeta('stopping'), { tone: 'streaming', label: '● 正在停止…' })
-  assert.deepEqual(resolveStatusMeta('compacting'), { tone: 'streaming', label: '● 上下文压缩中…' })
+  assert.deepEqual(resolveStatusMeta('stopping'), { tone: 'streaming', label: '● 正在停止' })
+  assert.deepEqual(resolveStatusMeta('compacting'), { tone: 'streaming', label: '● 上下文压缩中' })
   assert.deepEqual(resolveStatusMeta('failed'), { tone: 'error', label: '● 连接失败' })
   assert.deepEqual(resolveStatusMeta('offline'), { tone: 'error', label: '● 连接断开' })
   assert.deepEqual(resolveStatusMeta('idle', tr), { tone: 'ok', label: '● Idle' })

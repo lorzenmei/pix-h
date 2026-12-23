@@ -113,7 +113,7 @@ async function run() {
   // Verify splash.html loads cleanly
   const splash = new BrowserWindow({ width: 420, height: 250, show: false, frame: false })
   await splash.loadURL(pathToFileURL(path.resolve(__dirname, '../../desktop-electron/splash.html')).href)
-  assert.equal(await splash.webContents.executeJavaScript('document.querySelector(".title")?.textContent'), 'Pix')
+  assert.equal(await splash.webContents.executeJavaScript('document.querySelector(".title")?.textContent'), 'Pix-H')
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const origin = `http://127.0.0.1:${server.address().port}`
   const win = new BrowserWindow({

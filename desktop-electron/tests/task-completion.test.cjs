@@ -25,6 +25,7 @@ async function boot({ platform = 'win32', trayAvailable = true, packaged = false
     setAppUserModelId(id) { calls.push(['aumid', id]) },
     setName(name) { calls.push(['app-name', name]) },
     getVersion: () => '0.0.0', getAppPath: () => dir, setBadgeCount(n) { calls.push(['badge', n]) },
+    getPath: name => path.join(dir, name === 'exe' ? 'Pix-H.exe' : name),
     isPackaged: packaged,
   })
   const nativeImage = {
