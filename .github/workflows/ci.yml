@@ -54,8 +54,15 @@ jobs:
           python -m unittest discover -s tests 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/backend.log"
           $code = $LASTEXITCODE
           if ($code) {
-            Select-String -Path "$env:RUNNER_TEMP/backend.log" -Pattern '^(FAIL|ERROR): (test_\w+)' | ForEach-Object {
-              Write-Output "::error::Backend test failed: $($_.Matches[0].Groups[2].Value)"
+            # Report only source locations and error types, never exception payloads.
+            $log = Get-Content -Raw "$env:RUNNER_TEMP/backend.log"
+            foreach ($block in ($log -split '(?m)^={20,}\r?$')) {
+              if ($block -notmatch '(?m)^(FAIL|ERROR): (test_\w+)') { continue }
+              $name = $Matches[2]
+              $frames = [regex]::Matches($block, '(?:[\\/](test_\w+\.py)", line |(\[eval\d*\]|[\w-]+\.mjs):)(\d+)')
+              $locations = $frames | ForEach-Object { "$($_.Groups[1].Value)$($_.Groups[2].Value):$($_.Groups[3].Value)" }
+              $types = [regex]::Matches($block, '(?m)^\w+(?:Error|Exception)\b').Value
+              Write-Output "::error::Backend test failed: $name ($types) $locations"
             }
           }
           exit $code

@@ -274,19 +274,23 @@ class AdvancedExtensionTest(unittest.TestCase):
     def test_privacy_is_live_and_tool_parameters_cannot_raise_the_subagent_turn_limit(self):
         script = r"""
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { utimesSync, writeFileSync } from 'node:fs';
 import privacy from './assets/extensions/privacy_filter.mjs';
 import { boundedSubagentTurns, loadSubagentSettings, persistSubagentSnapshot } from './assets/extensions/subagents.mjs';
 const hooks = new Map(); privacy({ on: (event, callback) => hooks.set(event, callback) });
 const key = 'sk-abcdefghijklmnop12345678';
 assert.equal(hooks.get('tool_result')({content:[{type:'text',text:key}]}).content[0].text, '[REDACTED_API_KEY]');
 assert.equal(hooks.get('before_provider_request')({payload:{messages:[{role:'user',text:key}]}}).messages[0].text, '[REDACTED_API_KEY]');
+// Reproduce back-to-back config saves within one filesystem timestamp tick.
+const tick = 1700000000;
 writeFileSync(process.env.PIX_CONFIG_FILE, '{"sensitive_filter_enabled":false,"subagent_max_turns":30}');
+utimesSync(process.env.PIX_CONFIG_FILE, tick, tick);
 assert.equal(hooks.get('tool_result')({content:[{type:'text',text:key}]}), undefined);
 assert.equal(boundedSubagentTurns(1000, loadSubagentSettings()), 30);
 assert.equal(boundedSubagentTurns(0, loadSubagentSettings()), 30);
 assert.equal(boundedSubagentTurns(12, loadSubagentSettings()), 12);
 writeFileSync(process.env.PIX_CONFIG_FILE, '{"sensitive_filter_enabled":true,"subagent_max_turns":0}');
+utimesSync(process.env.PIX_CONFIG_FILE, tick, tick);
 assert.equal(boundedSubagentTurns(0, loadSubagentSettings()), 500);
 persistSubagentSnapshot({id:'sub_test', task:key, lastOutput:key, parentSessionFile:`/${key}.jsonl`, messages:[]}, 'completed');
 const { readFileSync } = await import('node:fs');

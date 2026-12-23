@@ -43,14 +43,16 @@ const SKIP_PAYLOAD_KEYS = new Set([
     "role",
 ]);
 
-let _cfgCache = { mtimeMs: -1, enabled: true };
+let _cfgCache = { sig: null, enabled: true };
 let _secretsCache = { sig: "", secrets: [] };
 
-function safeStatMtime(filePath) {
+function fileSignature(filePath) {
     try {
-        return statSync(filePath).mtimeMs;
+        // Rapid saves can share a timestamp; also detect size changes and atomic replacements.
+        const st = statSync(filePath, { bigint: true });
+        return `${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}`;
     } catch {
-        return 0;
+        return "missing";
     }
 }
 
@@ -63,8 +65,8 @@ function safeReadJson(filePath) {
 }
 
 export function isSensitiveFilterEnabled(configPath = PIX_CONFIG_PATH) {
-    const mtimeMs = safeStatMtime(configPath);
-    if (configPath === PIX_CONFIG_PATH && mtimeMs === _cfgCache.mtimeMs) {
+    const sig = fileSignature(configPath);
+    if (configPath === PIX_CONFIG_PATH && sig === _cfgCache.sig) {
         return _cfgCache.enabled;
     }
     const cfg = safeReadJson(configPath);
@@ -72,7 +74,7 @@ export function isSensitiveFilterEnabled(configPath = PIX_CONFIG_PATH) {
         ? Boolean(cfg.sensitive_filter_enabled)
         : true;
     if (configPath === PIX_CONFIG_PATH) {
-        _cfgCache = { mtimeMs, enabled };
+        _cfgCache = { sig, enabled };
     }
     return enabled;
 }
@@ -96,11 +98,11 @@ export function loadKnownSecrets(paths = {}) {
     const codexAuthPath = paths.codexAuthPath || CODEX_AUTH_PATH;
 
     const sig = [
-        safeStatMtime(authPath),
-        safeStatMtime(modelsPath),
-        safeStatMtime(pixCfgPath),
-        safeStatMtime(codexAuthPath),
-    ].join(":");
+        fileSignature(authPath),
+        fileSignature(modelsPath),
+        fileSignature(pixCfgPath),
+        fileSignature(codexAuthPath),
+    ].join("|");
 
     const isDefaultPaths = !paths.authPath && !paths.modelsPath && !paths.pixCfgPath && !paths.codexAuthPath;
     if (isDefaultPaths && sig === _secretsCache.sig) {

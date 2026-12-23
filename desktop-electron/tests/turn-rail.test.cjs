@@ -40,6 +40,8 @@ if (process.versions.electron) {
     })
     wc.debugger.attach('1.3')
     await window.loadFile(page)
+    // Exercise both motion modes regardless of the Windows runner's animation settings.
+    await wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
     const js = script => wc.executeJavaScript(script)
     const until = async expression => {
       for (let i = 0; i < 100; i++) {

@@ -118,12 +118,15 @@ async function run() {
   const origin = `http://127.0.0.1:${server.address().port}`
   const win = new BrowserWindow({
     width: 1120, height: 760, show: false,
-    webPreferences: { sandbox: true, contextIsolation: true },
+    webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false },
   })
   splash.destroy()
   const js = s => win.webContents.executeJavaScript(s)
   try {
     await win.loadURL(origin)
+    // This hidden window must accept keyboard and pointer input without a desktop session.
+    win.webContents.debugger.attach('1.3')
+    await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
     const input = 'document.querySelector(".composer-textarea [contenteditable=true]")'
     const draft = () => js('document.getElementById("draft").textContent')
     await until(() => js(`Boolean(${input})`), 'composer ready')

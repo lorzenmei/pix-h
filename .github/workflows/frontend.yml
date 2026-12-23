@@ -37,7 +37,11 @@ jobs:
             [xml]$results = Get-Content -Raw $report
             foreach ($test in $results.SelectNodes('//testcase[failure or error]')) {
               $file = [IO.Path]::GetFileName($test.file)
-              Write-Output "::error::Failed test in $file - $($test.name)"
+              # Include fixture stack frames but not arbitrary child output.
+              $failure = $test.SelectSingleNode('failure|error').InnerText
+              $frames = [regex]::Matches($failure, '[\w.-]+\.[cm]?[jt]sx?:\d+:\d+') | ForEach-Object Value | Select-Object -Unique -First 8
+              $types = [regex]::Matches($failure, 'Timed out|\b\w+Error\b|\bE[A-Z]{3,}\b') | ForEach-Object Value | Select-Object -Unique -First 5
+              Write-Output "::error::Failed test in $file - $($test.name) ($types) $frames"
             }
           }
           exit $code
