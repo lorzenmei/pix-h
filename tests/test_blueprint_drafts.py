@@ -24,7 +24,8 @@ import config_store
 
 class BlueprintDraftTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        root = Path(self.enterContext(TemporaryDirectory()))
+        # add_project stores a resolved path; Windows TEMP may use an 8.3 alias.
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.pix = root / 'pix'
         self.enterContext(patch.multiple(config_store, PIX_DIR=self.pix, PIX_CONFIG_FILE=self.pix / 'config.json',
                                          _PIX_CFG_CACHE=None))

@@ -15,10 +15,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - run: python -m compileall -q main.py pix_web_main.py src scripts tests assets/mcp
@@ -29,14 +29,14 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
           cache: pip
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
       - run: python -m pip install -r requirements.txt
@@ -45,7 +45,20 @@ jobs:
       - run: npm --prefix desktop-electron ci
       - run: node desktop-electron/node_modules/electron/install.js
       - run: npm --prefix web-ui run build
-      - run: python -m unittest discover -s tests
+      - name: Backend tests
+        # Avoid Windows short-name aliases when comparing registered project paths.
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: |
+          python -m unittest discover -s tests 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/backend.log"
+          $code = $LASTEXITCODE
+          if ($code) {
+            Select-String -Path "$env:RUNNER_TEMP/backend.log" -Pattern '^(FAIL|ERROR): (test_\w+)' | ForEach-Object {
+              Write-Output "::error::Backend test failed: $($_.Matches[0].Groups[2].Value)"
+            }
+          }
+          exit $code
 
   frontend:
     uses: ./.github/workflows/frontend.yml
