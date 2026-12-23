@@ -15,6 +15,5 @@ XlsxWriter>=3.2.0
 reportlab>=4.0.0
 pypdf>=5.0.0
 pdfplumber>=0.11.0
-pymupdf>=1.24.0
 Pillow>=10.0.0
-imageio-ffmpeg>=0.5.1
+# Optional local tools (not distributed): PyMuPDF for PDF rendering; FFmpeg on PATH.

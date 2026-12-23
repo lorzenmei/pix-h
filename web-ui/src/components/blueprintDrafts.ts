@@ -84,6 +84,6 @@ export function useDraftWriter(project: string, initial: Draft, goal: string, wo
     return () => window.removeEventListener('beforeunload', protect)
   }, [status])
   const label = status === 'saved' ? tr('已保存到本机', 'Saved locally') : status === 'saving'
-    ? tr('正在保存…', 'Saving…') : status === 'failed' ? tr('未保存', 'Not saved') : tr('编辑后自动保存', 'Autosaves when edited')
+    ? tr('正在保存', 'Saving') : status === 'failed' ? tr('未保存', 'Not saved') : tr('编辑后自动保存', 'Autosaves when edited')
   return { flush, label, failure }
 }

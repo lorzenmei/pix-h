@@ -8,7 +8,7 @@
 
 **一个拥有无限可能的 AI 桌面智能助手**
 
-[![源码版本](https://img.shields.io/badge/Source-0.9.94-00866A)](src/core/version.py)
+[![源码版本](https://img.shields.io/badge/Source-0.9.95-00866A)](src/core/version.py)
 ![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)
 [![CI](https://github.com/lorzenmei/pix-h/actions/workflows/ci.yml/badge.svg)](https://github.com/lorzenmei/pix-h/actions/workflows/ci.yml)
 [![Stars](https://img.shields.io/github/stars/lorzenmei/pix-h)](https://github.com/lorzenmei/pix-h/stargazers)
@@ -22,7 +22,7 @@
 
 Pix-H 将 [Pi Coding Agent](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) 带到桌面。在同一个窗口中切换工程、向 AI 提问、检查文件改动，或把跨模块的任务拆成一张能在执行前审核的蓝图。
 
-**首次使用？** 先看 [GitHub Releases](https://github.com/lorzenmei/pix-h/releases)。若还没有同时提供 EXE 和校验文件，请[从源码启动](#从源码启动)。源码版本号不代表便携包已发布。
+**V0.9.95 正在准备首次社区发布。** 目前推荐[从源码启动](#从源码启动)。Windows 便携包通过审核后，将在 [GitHub Releases](https://github.com/lorzenmei/pix-h/releases) 与校验文件一同提供。
 
 > **当前采用的授权模式 · Pix-H Community License 1.0**
 >
@@ -41,6 +41,8 @@ Pix-H 将 [Pi Coding Agent](https://www.npmjs.com/package/@earendil-works/pi-cod
 > 以上为授权摘要。完整条款见[英文许可证](LICENSE)和[中文译文](LICENSE_CN.md)。
 
 ## 产品预览
+
+以下为 0.9.94 源码基线的真实界面，使用独立示例工程。
 
 ![Pix-H 主界面：左侧管理工程，中间发起任务，右侧复用快捷卡片](docs/images/overview.png)
 
@@ -65,7 +67,7 @@ Pix-H 将 [Pi Coding Agent](https://www.npmjs.com/package/@earendil-works/pi-cod
 
 ## 下载安装与快速开始
 
-1. 在 [Releases](https://github.com/lorzenmei/pix-h/releases) 打开对应版本，下载 `Pix-H_V0.9.94.exe` 和 `SHA256SUMS.txt`，按[安装指南](docs/installation.md)核对 SHA-256 后运行。Windows x64 便携版内置 Web Host，无需手动编译前端。
+1. 发布后，在 [Releases](https://github.com/lorzenmei/pix-h/releases) 打开对应版本，下载 `Pix-H_V0.9.95.exe` 和 `SHA256SUMS.txt`，按[安装指南](docs/installation.md)核对 SHA-256 后运行。Windows x64 便携版内置 Web Host，无需手动编译前端。
 2. 在 **帮助 → 安装 / 配置向导** 检查 Node.js、npm 和 Pi CLI。使用 AI 需要自行连接模型，服务商可能收费。
 3. 按 `Ctrl+L` 打开接入点管理，保存密钥并添加模型；`Ctrl+M` 选择模型。自定义地址和协议见[模型配置](docs/model-configuration.md)。
 4. 用 `Ctrl+O` 打开示例目录，试问「只读 README.md，告诉我项目入口，不修改文件」。接下来可以[练习修改与回退](docs/quick-start.md)。
@@ -107,7 +109,7 @@ Pix-H 目前由 [lorzenmei](https://github.com/lorzenmei) 独立维护，负责�
 
 **早期贡献致谢**：本仓库以 Pix-H 0.9.94 为起点。感谢 lorzenmei、GLGDLY、WilL 和 Gary Leung 在早期开发中的贡献。感谢 Pi、Electron、React、Mermaid 及相关项目。随附的 Mermaid 及其依赖保留各自的许可声明，见 [Mermaid 许可证](assets/uml/mermaid.LICENSE.txt)及打包文件内的声明。
 
-[![最新发布](https://img.shields.io/github/v/release/lorzenmei/pix-h)](https://github.com/lorzenmei/pix-h/releases) [![下载](https://img.shields.io/github/downloads/lorzenmei/pix-h/total)](https://github.com/lorzenmei/pix-h/releases) ![Forks](https://img.shields.io/github/forks/lorzenmei/pix-h) ![Issues](https://img.shields.io/github/issues/lorzenmei/pix-h) ![最近提交](https://img.shields.io/github/last-commit/lorzenmei/pix-h)
+![Forks](https://img.shields.io/github/forks/lorzenmei/pix-h) ![Issues](https://img.shields.io/github/issues/lorzenmei/pix-h) ![最近提交](https://img.shields.io/github/last-commit/lorzenmei/pix-h)
 
 <details>
 <summary>Star History</summary>

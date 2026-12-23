@@ -24,8 +24,10 @@ demo=work/'demo.txt'
 def text(value): return {'type':'text','text':value}
 def emit(event, **fields): print(json.dumps({'type':event, **fields}),flush=True)
 def record(message):
+ # Pi echoes the same timestamp on RPC and disk; history reconciliation relies on it.
+ message['timestamp']=int(time.time()*1000)
  with file.open('a',encoding='utf8') as f:
-  f.write(json.dumps({'type':'message','message':{'timestamp':int(time.time()*1000),**message}})+'\n')
+  f.write(json.dumps({'type':'message','message':message})+'\n')
 def end(content, reason):
  message={'role':'assistant','content':content,'stopReason':reason}
  record(message)
@@ -68,8 +70,10 @@ for line in sys.stdin:
   if not file.is_file():
    file.parent.mkdir(parents=True, exist_ok=True)
    file.write_text(json.dumps({'type':'session','version':3,'id':'turn-fixture','cwd':str(root/'Documents'/'Codex')})+'\n',encoding='utf8')
-  record({'role':'user','content':[text(cmd['message'])]})
   emit('agent_start')
+  user={'role':'user','content':[text(cmd['message'])]}
+  record(user)
+  emit('message_end',message=user)
   thought='fixture-reasoning\n\nfixture-thought-detail'
   emit('message_update',assistantMessageEvent={'type':'thinking_delta','contentIndex':0,'delta':thought})
   end([{'type':'thinking','thinking':thought},text('fixture-intermediate'),
@@ -178,6 +182,8 @@ async def main(root, source=False, startup_only=False):
                     await until("!!document.querySelector('.pix-market-card[data-compatibility=limited_adapter]')")
                     print(f'Desktop V{__version__}: bundled Web Host, bootstrap, composer and market OK')
                     return
+                # Keep focus-dependent controls testable when the desktop is in the background.
+                await ws.send_json({'id':2,'method':'Emulation.setFocusEmulationEnabled','params':{'enabled':True}})
                 await until("document.querySelector('.pix-model-trigger')?.textContent.includes('gpt-6-backup')")
                 assert await js("!document.querySelector('.status-strip').textContent.includes('gpt-6-backup')")
                 assert await js("!Array.from(document.querySelectorAll('.sidebar-actions button')).some(n => ['设置','高级'].includes(n.textContent.trim()))")
@@ -201,7 +207,7 @@ async def main(root, source=False, startup_only=False):
                 await click_text('.desktop-menubar > button', '高级')
                 await until("document.querySelector('dialog[open]')?.textContent.includes('过滤敏感凭据')")
                 assert await js("!document.querySelector('dialog[open] .desktop-shortcuts')")
-                await click_text('.advanced-tabs button', '执行资源与并发…')
+                await click_text('.advanced-tabs button', '执行资源与并发')
                 await until("Array.from(document.querySelectorAll('dialog[open] label')).some(e => e.textContent.includes('账户并发上限'))")
                 await close_dialog()
                 dark = await js("getComputedStyle(document.querySelector('.desktop-titlebar')).backgroundColor")
@@ -228,7 +234,11 @@ async def main(root, source=False, startup_only=False):
                     assert prefs['primary']['id']=='gpt-5-fixture' and prefs['secondary']['id']=='gpt-6-backup'
                 await js("document.querySelector('.pix-model-trigger').click()")
                 assert await js("!!document.querySelector('.composer-card [data-pix-screenshot-trigger]:not(:disabled)')")
-                await until('!!document.querySelector(\'.composer-bar button[title^="快捷指令卡片"] svg\') && document.querySelector(\'.composer-bar button[title="已安装技能"] svg\')?.innerHTML !== document.querySelector(\'.composer-bar button[title^="快捷指令卡片"] svg\')?.innerHTML')
+                await until("""(() => {
+                    const cards = document.querySelector('.composer-bar button[title^="快捷指令卡片"] svg');
+                    const skills = document.querySelector('.composer-bar .skills-mode-btn svg');
+                    return !!cards && !!skills && cards.innerHTML !== skills.innerHTML;
+                })()""")
                 await js("(()=>{const dt=new DataTransfer();dt.items.add(new File(['hello drop'],'dropped-note.txt',{type:'text/plain'}));document.querySelector('.center-pane').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt}))})()")
                 await until("document.querySelector('.pix-attach-bar')?.textContent.includes('dropped-note.txt')")
                 await js("document.querySelector('.pix-attach-bar .pix-attach-chip-remove').click()")
@@ -238,12 +248,28 @@ async def main(root, source=False, startup_only=False):
                 await until("!!document.querySelector('.repo-shelf-popover')")
                 await js("document.querySelector('[data-shelf-btn=\\'local\\']').click()")
                 await until("!document.querySelector('.repo-shelf-popover')")
-                await js("(()=>{let e=document.querySelector('.composer-textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'persisted draft A');e.dispatchEvent(new Event('input',{bubbles:true}))})()")
-                await until("document.querySelector('.composer-textarea').value === 'persisted draft A'")
+                # CodeMirror renders the editable document inside the composer host.
+                editor = "document.querySelector('.composer-textarea .cm-content[contenteditable=true]')"
+                draft = f"{editor}?.querySelector('.cm-placeholder') ? '' : {editor}?.textContent"
+                draft = f"({draft})"
+
+                async def set_draft(text):
+                    await until(f"!!{editor}")
+                    await js(f"""(() => {{
+                        const input = {editor};
+                        input.focus();
+                        const key = (key, keyCode, ctrlKey = false) => input.dispatchEvent(
+                            new KeyboardEvent('keydown', {{key, keyCode, ctrlKey, bubbles:true, cancelable:true}}));
+                        key('a', 65, true);
+                        if ({json.dumps(text)}) document.execCommand('insertText', false, {json.dumps(text)});
+                        else key('Backspace', 8);
+                    }})()""")
+                    await until(f"{draft} === {json.dumps(text)}")
+
+                await set_draft('persisted draft A')
                 await js("window.__pixReloadPending = 1; setTimeout(() => location.reload(), 30); true")
-                await until("!window.__pixReloadPending && document.querySelector('.composer-textarea')?.value === 'persisted draft A'")
-                await js("(()=>{let e=document.querySelector('.composer-textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'');e.dispatchEvent(new Event('input',{bubbles:true}))})()")
-                await until("document.querySelector('.composer-textarea').value === ''")
+                await until(f"!window.__pixReloadPending && {draft} === 'persisted draft A'")
+                await set_draft('')
                 await click_text('.sidebar-actions button', '登录密钥')
                 await until("!!document.querySelector('dialog[open] input[type=password]')")
                 assert await js("!document.querySelector('dialog[open] .engine-preferences')")
@@ -279,11 +305,15 @@ async def main(root, source=False, startup_only=False):
                 await until("!!document.querySelector('.pix-market-studio textarea')")
                 assert await js("document.querySelectorAll('.pix-market-card .dsh-deepseek-icon').length >= 1")
                 await js("document.querySelector('.pix-market-topbar .dsw-icon-btn').click()")
-                await click_text('.sidebar-actions button', 'SuperAgent')
-                await until("!!document.querySelector('.sa-board .sa-router')")
-                await js("document.querySelector('.sa-board header button').click()")
+                await click_text('.sidebar-actions button', '任务中心')
+                await until("!!document.querySelector('.sa2-root .sa2-content')")
+                await until("Array.from(document.querySelectorAll('.sa2-head button')).some(n => n.textContent.trim() === '新建任务')")
+                await click_text('.sa2-head button', '设置')
+                await until("Array.from(document.querySelectorAll('dialog[open] .sa2-role-row')).some(row => row.querySelector('span')?.textContent === 'Router' && row.querySelector('select'))")
+                await close_dialog()
+                await js("document.querySelector('.sa2-head button[aria-label=返回]').click()")
                 await until("!!document.querySelector('.composer-textarea')")
-                await js("(()=>{let e=document.querySelector('.composer-textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'fixture task');e.dispatchEvent(new Event('input',{bubbles:true}))})()")
+                await set_draft('fixture task')
                 await until("document.querySelector('.composer-send-btn[title=\"发送消息 (Enter)\"]:not(:disabled)')!==null")
                 await js("document.querySelector('.composer-send-btn').click()")
                 await until("!!document.querySelector('.work-summary[aria-expanded=true] .run-ring')"
@@ -298,12 +328,12 @@ async def main(root, source=False, startup_only=False):
                 assert await js("document.querySelector('.composer-send-btn')?.textContent.trim() === '' && !!document.querySelector('.composer-send-btn svg')")
                 assert await js("document.querySelector('.composer-send-btn')?.getAttribute('title')?.includes('停止当前正在运行的生成') && !document.querySelector('.task-stop-button')")
                 # Typing a mid-task follow-up brings back the accent Send (steer) + a separate red Stop.
-                await js("(()=>{let e=document.querySelector('.composer-textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'mid-task follow-up');e.dispatchEvent(new Event('input',{bubbles:true}))})()")
+                await set_draft('mid-task follow-up')
                 await until("document.querySelector('.composer-send-btn')?.getAttribute('title')?.includes('发送中途追问') && !!document.querySelector('.task-stop-button')")
                 assert await js("getComputedStyle(document.querySelector('.task-stop-button')).backgroundColor === 'rgb(217, 72, 72)' && document.querySelector('.task-stop-button').textContent.trim() === ''")
-                await js("(()=>{let e=document.querySelector('.composer-textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'');e.dispatchEvent(new Event('input',{bubbles:true}))})()")
+                await set_draft('')
                 await until("!document.querySelector('.task-stop-button')")
-                await js("(()=>{let e=document.querySelector('.composer-textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'second task');e.dispatchEvent(new Event('input',{bubbles:true}))})()")
+                await set_draft('second task')
                 await until("!!document.querySelector('button[title^=排期]:not(:disabled)')")
                 await js("document.querySelector('button[title^=排期]').click()")
                 await until("document.querySelector('.queue-chip')?.textContent.includes('second task')")

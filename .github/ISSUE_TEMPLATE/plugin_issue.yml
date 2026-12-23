@@ -1,0 +1,55 @@
+name: 插件问题 / Plugin issue
+description: DSH 插件、原生组件、市场预检、权限与加载故障
+title: "[Plugin] "
+body:
+  - type: markdown
+    attributes:
+      value: 请移除密钥、文件路径和配对地址。插件越权、数据泄露等安全问题请勿公开，参见[安全策略](https://github.com/lorzenmei/pix-h/blob/main/SECURITY.md)。
+  - type: input
+    id: plugin
+    attributes:
+      label: 插件名称或完整包名
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes:
+      label: 插件版本或提交
+    validations: {required: true}
+  - type: input
+    id: source
+    attributes:
+      label: 来源（公开地址或来源类型）
+    validations: {required: true}
+  - type: dropdown
+    id: installation
+    attributes:
+      label: 安装方式
+      options:
+        - 插件市场
+        - 原生或局域网
+        - CLI
+        - AI 工作室适配
+        - 其他（请在下方说明）
+    validations: {required: true}
+  - type: input
+    id: environment
+    attributes:
+      label: Pix-H、操作系统、Node.js 和 Pi CLI 版本
+    validations: {required: true}
+  - type: textarea
+    id: details
+    attributes:
+      label: 兼容性问题、重现步骤和预期行为
+      description: 说明预检、编译、挂载或运行中的失败位置，涉及哪些网关权限，以及禁用其他插件后是否仍出现。
+    validations: {required: true}
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: 是否稳定复现？
+      options: [每次, 偶发, 仅一次, 未确认]
+    validations: {required: true}
+  - type: textarea
+    id: logs
+    attributes:
+      label: 脱敏的错误日志或预检结果
+      render: text

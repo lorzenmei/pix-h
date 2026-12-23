@@ -1,0 +1,41 @@
+name: Frontend
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11' # The desktop screenshot test validates the PNG in Python.
+      - run: npm --prefix web-ui ci
+      - run: npm --prefix desktop-electron ci
+      - run: node desktop-electron/node_modules/electron/install.js
+      - name: TypeScript and Vite
+        run: npm --prefix web-ui run build
+      - name: UI and desktop tests
+        run: node --test --test-concurrency=1 "web-ui/tests/*.test.mjs" "desktop-electron/tests/*.test.cjs"
+
+  extensions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test --test-concurrency=1 "tests/*.test.mjs"

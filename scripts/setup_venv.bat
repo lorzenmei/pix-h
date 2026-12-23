@@ -38,5 +38,5 @@ if errorlevel 1 (
     exit /b 1
 )
 "%PYTHON%" -m pip check || exit /b 1
-"%PYTHON%" -c "import aiohttp, imageio_ffmpeg, PyInstaller; print('[OK] PyInstaller', PyInstaller.__version__)" || exit /b 1
+"%PYTHON%" -c "import aiohttp, PyInstaller; print('[OK] PyInstaller', PyInstaller.__version__)" || exit /b 1
 exit /b 0

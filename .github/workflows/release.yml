@@ -1,0 +1,122 @@
+name: Windows release draft
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing reviewed tag at main HEAD (v0.9.95)
+        type: string
+        required: true
+      cleared:
+        description: Distribution rights, notices and source obligations have been reviewed
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: community-release
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require reviewed main and an existing matching tag
+        env:
+          TAG: ${{ inputs.tag }}
+          CLEARED: ${{ inputs.cleared }}
+          REVIEWED_SHA: ${{ vars.PIX_RELEASE_REVIEWED_SHA }}
+        run: |
+          test "$GITHUB_REPOSITORY" = lorzenmei/pix-h
+          test "$GITHUB_REF" = refs/heads/main
+          test "$CLEARED" = true
+          test "$GITHUB_SHA" = "$REVIEWED_SHA"
+          test "$TAG" = v0.9.95
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
+          test "v$(python -c 'from src.core.version import __version__; print(__version__)')" = "$TAG"
+
+  checks:
+    needs: preflight
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: checks
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip check
+      - run: npm --prefix web-ui ci
+      - run: npm --prefix desktop-electron ci
+      - run: node desktop-electron/node_modules/electron/install.js
+      - run: .\build_web.bat electron onedir
+        shell: cmd
+      - name: Check inner archive and community distribution boundaries
+        shell: pwsh
+        run: |
+          $exe = 'Pix-H_V0.9.95.exe'
+          7z t $exe
+          if ($LASTEXITCODE -ne 0) { throw 'Corrupt portable package' }
+          $files = 7z l -slt $exe | Where-Object { $_ -like 'Path = *' } | ForEach-Object { $_.Substring(7).Replace('\','/') }
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect portable package' }
+          foreach ($required in @('resources/backend/pix_web_V0.9.95.exe', 'resources/notices/THIRD_PARTY_NOTICES.md', 'LICENSES.chromium.html')) {
+            if ($files -notcontains $required) { throw "Missing $required" }
+          }
+          if ($files -match '(^|/)(ff(mpeg|probe)(-win-.*)?\.exe(\.gz)?|pymupdf|_?mupdf[^/]*\.(dll|pyd)|__pycache__|auth\.json|models\.json|\.env)(/|$)') {
+            throw 'Unexpected media binary, cache or personal data in community package'
+          }
+      - run: python scripts/smoke_portable.py --startup-only
+      - run: python scripts/smoke_portable.py
+      - name: Generate checksum
+        shell: bash
+        run: |
+          sha256sum Pix-H_V0.9.95.exe | awk '{print $1 "  Pix-H_V0.9.95.exe"}' > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reviewed-windows
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            Pix-H_V0.9.95.exe
+            SHA256SUMS.txt
+            docs/releases/v0.9.95.md
+
+  draft:
+    needs: build
+    environment: community-release
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: reviewed-windows
+      - run: sha256sum --strict -c SHA256SUMS.txt
+      - name: Create a draft only, never publish automatically
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.9.95 --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title 'Pix-H v0.9.95 — First Community Release' \
+            --notes-file docs/releases/v0.9.95.md Pix-H_V0.9.95.exe SHA256SUMS.txt

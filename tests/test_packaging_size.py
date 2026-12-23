@@ -1,12 +1,4 @@
-"""Packaging size guards: no duplicated ffmpeg payload, and no leftover backend folder.
-
-The onedir PyInstaller bundle used to be 255 MB because it shipped *two* copies of ffmpeg
-(`bin/ffmpeg.exe` plus the copy that `imageio_ffmpeg` pulls in). It is now ~91 MB:
-  * `imageio_ffmpeg` is excluded from the PyInstaller analysis;
-  * the remaining ffmpeg is compressed to `bin/ffmpeg.exe.gz` and expanded once at runtime;
-  * `build_web.bat` deletes the intermediate `pix_web_V*/` folder (and the unpacked Electron dir)
-    after the single portable exe is produced.
-"""
+"""Community packaging guards and legacy FFmpeg expansion compatibility."""
 from __future__ import annotations
 
 import gzip
@@ -26,14 +18,17 @@ import model_capabilities  # noqa: E402
 
 
 class PackagingConfigTests(unittest.TestCase):
-    def test_imageio_ffmpeg_is_not_bundled_and_ffmpeg_ships_gzipped(self):
+    def test_optional_media_libraries_stay_out_of_community_package(self):
         spec = (ROOT / "pix_web.spec").read_text(encoding="utf-8")
         excludes = spec.split("excludes=[", 1)[1].split("]", 1)[0]
-        self.assertIn('"imageio_ffmpeg"', excludes, "the 101 MB duplicate ffmpeg payload must stay out")
-        self.assertIn("_FFMPEG_GZ", spec, "ffmpeg must be shipped compressed")
-        self.assertIn('_DATAS.append((str(_FFMPEG_GZ), "bin"))', spec)
-        # The raw binary must not also be attached as a PyInstaller binary.
-        self.assertNotIn('_BINARIES.append((str(_FFMPEG), "bin"))', spec)
+        for module in ("imageio_ffmpeg", "fitz", "pymupdf"):
+            self.assertIn(f'"{module}"', excludes)
+        self.assertNotIn('get_ffmpeg_exe()', spec)
+        self.assertNotIn('_FFMPEG_GZ', spec)
+        self.assertNotIn('_SPEC_ROOT / "assets" / "bin"', spec)
+        self.assertIn('THIRD_PARTY_NOTICES.md', spec)
+        requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8").lower()
+        self.assertNotRegex(requirements, r'(?m)^\s*(?:imageio[-_]ffmpeg|pymupdf)\b')
 
     def test_build_script_cleans_intermediate_backend_bundle(self):
         bat = (ROOT / "build_web.bat").read_text(encoding="utf-8", errors="replace")

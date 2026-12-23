@@ -60,13 +60,13 @@ export function MigrationDownload({ state, onDismiss, onReveal }: {
   const total = state.stage === 'downloading' ? state.total : null
   const received = state.stage === 'downloading' ? state.received : 0
   const percent = total ? Math.min(99, Math.floor(received / total * 100)) : null
-  const title = state.stage === 'packing' ? tr('正在生成迁移包…', 'Generating migration package…')
-    : state.stage === 'downloading' ? tr('正在下载迁移包…', 'Downloading migration package…')
+  const title = state.stage === 'packing' ? tr('正在生成迁移包', 'Generating migration package')
+    : state.stage === 'downloading' ? tr('正在下载迁移包', 'Downloading migration package')
     : state.stage === 'done' ? tr('迁移包下载完成', 'Migration package downloaded')
     : state.stage === 'error' ? tr('迁移包下载失败', 'Migration package download failed')
     : tr('已请求浏览器下载迁移包', 'Migration download requested in browser')
   const status = state.stage === 'packing' ? tr('正在压缩本地数据，你可以继续使用 Pix。', 'Compressing local data. You can keep using Pix.')
-    : state.stage === 'downloading' && percent === null ? tr('正在写入下载目录…', 'Saving to your Downloads folder…')
+    : state.stage === 'downloading' && percent === null ? tr('正在写入下载目录', 'Saving to your Downloads folder')
     : state.stage === 'done' ? `${tr('保存位置', 'Saved to')}: ${state.filePath}`
     : state.stage === 'error' ? state.message
     : state.stage === 'browser' ? tr('请在浏览器的下载列表中查看进度和保存位置。', 'Check your browser’s downloads for progress and the saved location.') : ''

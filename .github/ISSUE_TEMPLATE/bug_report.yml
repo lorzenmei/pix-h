@@ -1,0 +1,59 @@
+name: Bug 反馈 / Bug report
+description: 报告可以重现的异常或错误行为
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先搜索已有 Issue。此表单内容公开，漏洞请按 [安全策略](https://github.com/lorzenmei/pix-h/blob/main/SECURITY.md) 私下报告。
+  - type: input
+    id: version
+    attributes:
+      label: Pix-H 版本或提交，以及启动方式
+      placeholder: 0.9.95 / Windows 便携版、源码桌面版或浏览器版
+    validations: {required: true}
+  - type: input
+    id: os
+    attributes:
+      label: 操作系统版本和架构
+    validations: {required: true}
+  - type: input
+    id: cli
+    attributes:
+      label: Pi CLI 版本（pi --version；未安装请注明）
+    validations: {required: true}
+  - type: input
+    id: provider
+    attributes:
+      label: 模型服务商和模型 ID（可填不涉及，勿填密钥或私有地址）
+  - type: textarea
+    id: problem
+    attributes:
+      label: 问题描述与影响
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes:
+      label: 最小复现步骤及复现频率
+      placeholder: 请从打开一个无敏感信息的示例工程开始说明。
+    validations: {required: true}
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果
+    validations: {required: true}
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+    validations: {required: true}
+  - type: textarea
+    id: logs
+    attributes:
+      label: 脱敏日志（只贴必要片段）
+      render: text
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 截图或补充信息
+      description: 遮盖密钥、账号、个人路径、会话、配对码及服务器地址。

@@ -48,7 +48,7 @@ function BatchCard({ batch, openBatch, latest }: { batch: BatchRow; openBatch: P
     {!read && latest && data?.text && <small className="chat-bp-result">{data.text.slice(0, 320)}</small>}
     {batch.hasReport && <details onToggle={e => setRead(e.currentTarget.open)}>
       <summary>{tr('执行结果', 'Execution report')}</summary>
-      {read && <pre>{data?.text || data?.routerNote || error || tr('正在读取…', 'Loading…')}</pre>}
+      {read && <pre>{data?.text || data?.routerNote || error || tr('正在读取', 'Loading')}</pre>}
     </details>}
   </article>
 }

@@ -59,8 +59,8 @@ export function RemovalProvider({ children }: { children: ReactNode }) {
     </PixDialog>}
     {pending.size > 0 && <div className="pix-removal-progress" role="status">
       {Array.from(new Set(pending.values())).map(kind => <span key={kind}>{kind === 'chat'
-        ? tr('正在删除对话并刷新列表…', 'Deleting chat and refreshing list…')
-        : tr('正在卸载并刷新插件…', 'Uninstalling and refreshing plugins…')}</span>)}
+        ? tr('正在删除对话并刷新列表', 'Deleting chat and refreshing list')
+        : tr('正在卸载并刷新插件', 'Uninstalling and refreshing plugins')}</span>)}
       <progress aria-label={tr('操作进行中', 'Working')} />
     </div>}
   </RemovalContext.Provider>

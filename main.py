@@ -80,7 +80,7 @@ def _dispatch_headless_cli() -> bool:
         lines.append(f"esbuild: {'OK' if esbuild_ok else 'NOT FOUND (run npm install in web-ui/)'}")
         model_capabilities = importlib.import_module("model_capabilities")
         ffmpeg_bin = model_capabilities._find_ffmpeg_bin("ffmpeg")
-        lines.append(f"ffmpeg: {'OK (' + ffmpeg_bin + ')' if ffmpeg_bin else 'NOT FOUND (pip install imageio-ffmpeg)'}")
+        lines.append(f"ffmpeg: {'OK (' + ffmpeg_bin + ')' if ffmpeg_bin else 'OPTIONAL (install FFmpeg on PATH for media conversion)'}")
         lines.append("SELFCHECK: " + ("PASS" if bad == 0 else f"{bad} FAILED"))
         print("\n".join(lines))
         return True

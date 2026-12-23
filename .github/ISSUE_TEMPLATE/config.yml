@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全问题 / Security
+    url: https://github.com/lorzenmei/pix-h/blob/main/SECURITY.md
+    about: 先阅读私下报告流程，不要在公开 Issue 披露漏洞、密钥或私人数据。
+  - name: 第一次使用 Pix-H
+    url: https://github.com/lorzenmei/pix-h/blob/main/docs/quick-start.md
+    about: 检查 Pi、添加模型并打开第一个示例工程。

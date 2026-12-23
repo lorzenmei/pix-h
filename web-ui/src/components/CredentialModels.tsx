@@ -48,7 +48,7 @@ export function CredentialModels({items, draft, disabled, starred, canStar, canE
       <span className="cred-spacer" />
       <button className="cred-link" disabled={!shown.length} onClick={() => toggle(shown, true)}>{query ? tr('全选匹配项', 'Select matches') : tr('全选', 'Select all')}</button>
       <button className="cred-link" disabled={!shown.length} onClick={() => toggle(shown, false)}>{query ? tr('取消匹配项', 'Clear matches') : tr('全不选', 'Clear all')}</button>
-      {canEdit && <button className="dsw-btn-secondary" onClick={fetchModels}><RefreshCw />{fetching ? tr('拉取中…', 'Fetching…') : tr('拉取模型', 'Fetch models')}</button>}
+      {canEdit && <button className="dsw-btn-secondary" onClick={fetchModels}><RefreshCw />{fetching ? tr('拉取中', 'Fetching') : tr('拉取模型', 'Fetch models')}</button>}
     </div>
     <div className="cred-row">
       <input className="dsw-input" type="search" placeholder={tr('搜索模型 ID、vision、reasoning', 'Search ID, vision, reasoning')}

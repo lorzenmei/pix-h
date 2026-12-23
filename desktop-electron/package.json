@@ -40,6 +40,9 @@
       "package.json"
     ],
     "extraResources": [
+      { "from": "../LICENSE", "to": "notices/LICENSE" },
+      { "from": "../LICENSE_CN.md", "to": "notices/LICENSE_CN.md" },
+      { "from": "../THIRD_PARTY_NOTICES.md", "to": "notices/THIRD_PARTY_NOTICES.md" },
       {
         "from": "../assets/pix.png",
         "to": "branding/pix.png"

@@ -235,7 +235,7 @@ export function GitWindow({ project }: { project: string }) {
         <PixDialog title={tr('AI 推送 · Git 子代理', 'AI push · Git subagent')} onClose={g.closeAi}>
           <div className="gitw-ai-head">
             <span className={`gitw-ai-state ${g.aiState}`}>{
-              g.aiState === 'connecting' ? tr('正在启动子代理…', 'Starting subagent…')
+              g.aiState === 'connecting' ? tr('正在启动子代理', 'Starting subagent')
                 : g.aiState === 'running' ? tr('子代理正在执行', 'Subagent running')
                   : g.aiState === 'done' ? tr('已完成', 'Done')
                     : g.aiState === 'error' ? tr('失败', 'Failed') : tr('空闲', 'Idle')
@@ -246,7 +246,7 @@ export function GitWindow({ project }: { project: string }) {
             {aiLog.map((line, i) => (
               <div key={i} className={`gitw-ai-line ${line.kind}`}>{line.text}</div>
             ))}
-            {!aiLog.length && <div className="gitw-muted">{tr('等待子代理输出…', 'Waiting for the subagent…')}</div>}
+            {!aiLog.length && <div className="gitw-muted">{tr('等待子代理输出', 'Waiting for the subagent')}</div>}
           </div>
           {aiAsk && (
             <div className="gitw-ai-ask">

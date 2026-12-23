@@ -24,7 +24,7 @@ export function BlueprintLibrary({ projects, project, rows, busy, choose, resume
     </div>
     <BlueprintSchedules project={project} showBatch={showBatch} refresh={refresh}/>
     {!project ? <p className="sa2-muted">{tr('请先添加本地工程。', 'Add a local project first.')}</p>
-      : !rows ? <p className="sa2-muted">{tr('正在读取…', 'Loading…')}</p>
+      : !rows ? <p className="sa2-muted">{tr('正在读取', 'Loading')}</p>
         : !rows.length ? <div className="pix-blueprint-empty">
           <strong>{tr('这个工程还没有草案', 'No drafts for this project')}</strong>
           <p>{tr('新建草案，或在执行蓝图中复制一个批次。草案不会自动运行。', 'Create a draft or copy a batch in Blueprint. Drafts never run automatically.')}</p>

@@ -8,6 +8,8 @@ from PyInstaller.utils.hooks import copy_metadata
 _SPEC_ROOT = Path(SPECPATH)
 sys.path.insert(0, str(_SPEC_ROOT / "src" / "core"))
 from version import __version__
+sys.path.insert(0, str(_SPEC_ROOT / "scripts"))
+from community_notices import collect as collect_notices
 
 NAME = f"pix_web_V{__version__}"
 # build_web.bat sets PIX_BUILD_ONEFILE=1 for the single-exe package.
@@ -29,6 +31,7 @@ _DATAS = [
 ]
 
 _DATAS += copy_metadata('semantic-version')
+_DATAS.extend(collect_notices(_SPEC_ROOT))
 
 # Native Python MCP runs out of the deployed directory, not PyInstaller's PYZ.
 # Ship only the core source closure needed by its media/ASR tool.
@@ -42,31 +45,10 @@ _ESBUILD = _SPEC_ROOT / "web-ui" / "node_modules" / "@esbuild" / "win32-x64" / "
 if _ESBUILD.is_file():
     _BINARIES.append((str(_ESBUILD), "bin"))
 
-# Bundle standalone ffmpeg.exe into bin/ so large MP4/audio compaction works offline on any Windows PC
-_FFMPEG = _SPEC_ROOT / "assets" / "bin" / "ffmpeg.exe"
-if not _FFMPEG.is_file():
-    try:
-        import imageio_ffmpeg, shutil as _shutil
-        _src_ff = Path(imageio_ffmpeg.get_ffmpeg_exe())
-        if _src_ff.is_file():
-            _FFMPEG.parent.mkdir(parents=True, exist_ok=True)
-            _shutil.copy2(_src_ff, _FFMPEG)
-    except Exception:
-        pass
-# Ship it gzipped (100 MB -> ~40 MB) and let the host expand it once into ~/.pi/pix/bin on
-# first use; a raw ".exe" next to it (dev tree) is bundled as-is.
-_FFMPEG_GZ = _SPEC_ROOT / "assets" / "bin" / "ffmpeg.exe.gz"
-if _FFMPEG.is_file():
-    import gzip as _gzip
-    import shutil as _shutil2
-
-    if not _FFMPEG_GZ.is_file() or _FFMPEG_GZ.stat().st_mtime < _FFMPEG.stat().st_mtime:
-        _FFMPEG_GZ.parent.mkdir(parents=True, exist_ok=True)
-        with _FFMPEG.open("rb") as _src, _FFMPEG_GZ.open("wb") as _dst:
-            with _gzip.GzipFile(fileobj=_dst, mode="wb", compresslevel=9, mtime=0) as _gz:
-                _shutil2.copyfileobj(_src, _gz, 1 << 20)
-if _FFMPEG_GZ.is_file():
-    _DATAS.append((str(_FFMPEG_GZ), "bin"))
+# Community builds use FFmpeg from the user's PATH. Do not pick up existing
+# assets/bin caches, even when upgrading from a build that populated them.
+for name in ('LICENSE', 'LICENSE_CN.md', 'THIRD_PARTY_NOTICES.md'):
+    _DATAS.append((str(_SPEC_ROOT / name), 'notices'))
 
 a = Analysis(
     ["pix_web_main.py"],
@@ -101,9 +83,8 @@ a = Analysis(
         "tkinter", "Cython", "pandas", "matplotlib", "numpy", "scipy",
         "pygame", "OpenGL", "PIL", "fitz", "pymupdf", "docx", "pptx", "openpyxl", "reportlab",
         "IPython", "jedi", "zmq", "notebook", "lark_oapi.api", "lark_oapi.client", "lark_oapi.event.dispatcher_handler",
-        # The bundled ffmpeg lives in bin/ (see _BINARIES below). PyInstaller would otherwise also
-        # collect imageio_ffmpeg's own 101 MB copy of the same binary, doubling the payload; the
-        # runtime lookup falls back to it only when bin/ffmpeg.exe is absent.
+        # Never freeze optional PDF renderers or standalone media tools.
+        "pymupdf4llm", "pymupdf_layout", "mupdf",
         "imageio_ffmpeg", "imageio",
     ],
     noarchive=False,
@@ -113,6 +94,13 @@ a = Analysis(
 # Directory data collection also picks up local caches created by tests/compileall.
 # Ship the MCP source files, not stale bytecode with developer-machine paths.
 a.datas = [entry for entry in a.datas if "__pycache__" not in Path(entry[0]).parts]
+
+for dest, _, _ in a.datas + a.binaries:
+    path = Path(dest.lower())
+    if (path.name in {'ffmpeg.exe', 'ffmpeg.exe.gz', 'ffprobe.exe', 'ffprobe.exe.gz'}
+            or path.name.startswith(('ffmpeg-win-', 'mupdfcpp', '_mupdf.'))
+            or {'fitz', 'pymupdf', 'imageio_ffmpeg'}.intersection(path.parts)):
+        raise ValueError(f'Unexpected optional dependency in community package: {dest}')
 
 pyz = PYZ(a.pure)
 

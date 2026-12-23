@@ -56,7 +56,7 @@ if exist "%STALE_DIR%\" (
 )
 
 echo [0/4] Check build environment ...
-for %%F in (scripts\setup_venv.bat requirements.txt requirements-dev.txt src\core\version.py pix_web_main.py pix_web.spec assets\pix.ico assets\pix.png web-ui\package.json web-ui\package-lock.json) do (
+for %%F in (LICENSE LICENSE_CN.md THIRD_PARTY_NOTICES.md scripts\community_notices.py scripts\setup_venv.bat requirements.txt requirements-dev.txt src\core\version.py pix_web_main.py pix_web.spec assets\pix.ico assets\pix.png web-ui\package.json web-ui\package-lock.json) do (
     if not exist "%%F" (
         echo [ERROR] Missing build input: %%F
         goto :fail

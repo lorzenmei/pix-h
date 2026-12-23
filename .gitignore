@@ -42,7 +42,8 @@ _merge_backup_icons/
 /build_web_tmp/
 /dist_web_tmp/
 /SHA256SUMS.txt
+/TASK_LOG.md
 /pix_web_V[0-9]*/
 
-# 打包用 ffmpeg 压缩副本（由 pix_web.spec 自动生成，勿入库）
+# 旧版打包留下的 FFmpeg 压缩副本，不随社区版分发。
 /assets/bin/ffmpeg.exe.gz

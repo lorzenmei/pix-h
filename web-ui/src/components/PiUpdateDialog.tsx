@@ -57,7 +57,7 @@ function RollbackPicker({ current, previous, registry, running, install, cancel 
       <label>{tr('历史版本', 'Older versions')}
       <select className="composer-select" aria-label={tr('历史版本', 'Older versions')} disabled={running}
         value={versions?.includes(target) || target === previous ? target : ''} onChange={e => setTarget(e.target.value)}>
-        <option value="">{versions === null ? tr('正在获取历史版本…', 'Loading versions…') : tr('选择旧版或手动输入', 'Select or enter a version')}</option>
+        <option value="">{versions === null ? tr('正在获取历史版本', 'Loading versions') : tr('选择旧版或手动输入', 'Select or enter a version')}</option>
         {previous && <option value={previous}>{previous} · {tr('升级前版本', 'Before update')}</option>}
         {versions?.filter(v => v !== previous).map(v => <option key={v}>{v}</option>)}
       </select></label>
@@ -72,7 +72,7 @@ function RollbackPicker({ current, previous, registry, running, install, cancel 
     <div className="pi-actions">
       <button className="dsw-btn-secondary" type="button" disabled={running} onClick={cancel}>{tr('取消', 'Cancel')}</button>
       <button className="dsw-btn-primary" type="button" disabled={!valid || running} onClick={() => install(target)}>
-        {running ? tr('回退中…', 'Rolling back…') : tr('确认回退', 'Confirm rollback')}</button>
+        {running ? tr('回退中', 'Rolling back') : tr('确认回退', 'Confirm rollback')}</button>
     </div>
   </section>
 }
@@ -174,8 +174,8 @@ export function PiUpdateDialog({
   const missing = state?.missing_chunks?.[0]
   const available = state?.needs_update && !custom
   const busy = running || checking
-  const status = checking ? tr('正在检查…', 'Checking…')
-    : running ? (rollback ? tr('正在回退…', 'Rolling back…') : tr('正在更新…', 'Updating…'))
+  const status = checking ? tr('正在检查', 'Checking')
+    : running ? (rollback ? tr('正在回退', 'Rolling back') : tr('正在更新', 'Updating'))
     : error ? tr('操作失败', 'Failed')
     : custom ? tr('自定义安装', 'Custom install')
     : missing ? tr('安装不完整', 'Incomplete')

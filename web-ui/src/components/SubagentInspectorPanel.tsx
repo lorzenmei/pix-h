@@ -21,7 +21,7 @@ function ResultSection({ sessionFile, detail }: { sessionFile: string; detail: S
         <button type="button" className="dsw-ghost-sm" disabled={busy} onClick={() => void request(true)}>
           {partial ? tr('复制已保存部分', 'Copy saved portion') : tr('复制完整结果', 'Copy full result')}
         </button>
-        <span role="status" className="dsw-muted">{busy ? tr('正在读取…', 'Loading…') : status}</span>
+        <span role="status" className="dsw-muted">{busy ? tr('正在读取', 'Loading') : status}</span>
       </div>
       <pre className={`pix-sa-pre${expanded ? ' pix-sa-expanded' : ''}`} tabIndex={0}>{expanded || detail.output}</pre>
     </div>

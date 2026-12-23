@@ -1,0 +1,32 @@
+name: 功能建议 / Feature request
+description: 说明你的使用场景、困难和建议方案
+title: "[Feature] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你想完成什么？目前遇到什么困难？
+      description: 可以描述当前替代方法，不要提供私人项目、对话或凭据。
+    validations: {required: true}
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议增加什么功能？
+    validations: {required: true}
+  - type: textarea
+    id: interaction
+    attributes:
+      label: 期望怎样操作？如何判断功能符合预期？
+    validations: {required: true}
+  - type: textarea
+    id: references
+    attributes:
+      label: 可选方案、公开参考产品或链接
+  - type: dropdown
+    id: participate
+    attributes:
+      label: 是否愿意参与？
+      options:
+        - 可以提交 PR
+        - 可以协助测试或补充文档
+        - 仅提供建议

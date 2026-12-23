@@ -385,13 +385,13 @@ export function WorkerBoard({projects, active, back, mode = 'board', blueprintEn
       rows={drafts.library?.error ? [] : drafts.library?.data?.drafts} busy={drafts.busy} refresh={drafts.reload}
       resume={drafts.resume} remove={drafts.remove} create={() => drafts.create()} returnTo={returnTo}/>
       : blueprint ? <>
-      {!board && !boardError && <p className="sa2-alert" role="status">{tr('正在读取任务…', 'Loading tasks…')}</p>}
+      {!board && !boardError && <p className="sa2-alert" role="status">{tr('正在读取任务', 'Loading tasks')}</p>}
       <BlueprintCanvas key={project} projects={workspaces} project={project} batches={batches} workersByBatch={workersByBatch}
         loaded={Boolean(board)} refresh={() => { refresh(n => n + 1); drafts.reload() }} onProject={next => { setDialog(null); choose(next) }}
         onWorker={actions.open} onReport={id => setDialog({kind: 'batch', id})} selected={selected[project]}
         onSelect={id => showBatch(project, id)} onCopy={drafts.copy} extract={id => drafts.extract(id, () => setTab('templates'))} busy={drafts.busy} links={drafts.library?.data?.links} returnTo={returnTo}/>
     </> : <div className="sa2-content">
-      {!board && !boardError && <p className="sa2-muted" role="status">{tr('正在读取看板…', 'Loading board…')}</p>}
+      {!board && !boardError && <p className="sa2-muted" role="status">{tr('正在读取看板', 'Loading board')}</p>}
 
       {(filter === 'needs' || filter === 'all') && attention.length > 0 && <section className="sa2-section" aria-label={tr('需要你处理', 'Needs you')}>
         <div className="sa2-section-head"><span className="sa2-dot sa2-tone-warn"/><strong>{tr('需要你处理', 'Needs you')}</strong><span className="sa2-count">{attention.length}</span></div>
@@ -479,7 +479,7 @@ export function WorkerBoard({projects, active, back, mode = 'board', blueprintEn
             <Workflow size={13}/>{tr('先审核计划', 'Review plan first')}
           </button>}
           <button type="submit" className="dsw-btn-primary" disabled={!canDispatch || !goal.trim()}>
-            <Send size={13}/>{dispatching ? tr('正在派工…', 'Dispatching…') : tr('直接派工', 'Dispatch now')}
+            <Send size={13}/>{dispatching ? tr('正在派工', 'Dispatching') : tr('直接派工', 'Dispatch now')}
           </button>
         </div>
       </form>

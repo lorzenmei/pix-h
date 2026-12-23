@@ -1,0 +1,51 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: '1'
+
+jobs:
+  repository:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q main.py pix_web_main.py src scripts tests assets/mcp
+      - name: Check repository links and credential patterns
+        run: python scripts/check_community.py
+
+  backend:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pip check
+      - run: npm --prefix web-ui ci
+      - run: npm --prefix desktop-electron ci
+      - run: node desktop-electron/node_modules/electron/install.js
+      - run: npm --prefix web-ui run build
+      - run: python -m unittest discover -s tests
+
+  frontend:
+    uses: ./.github/workflows/frontend.yml

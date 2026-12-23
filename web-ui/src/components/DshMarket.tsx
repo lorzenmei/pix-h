@@ -352,7 +352,7 @@ export function DshMarket(props: DshMarketProps) {
     {error && <p className="pix-market-error" role="alert">{error}</p>}
     {online?.warnings?.map(w => <p key={w} className="dsw-muted" role="status">{messages[w] || w}</p>)}
     {!visible.length && !error && !online?.warnings?.length && <p role="status" className="dsw-muted">
-      {loading || searching ? tr('正在查找插件…', 'Looking up plugins…') : online ? tr('没有找到匹配的插件。', 'No matching plugins.') : tr('本地目录无匹配项，按回车在线搜索。', 'No local matches. Press Enter to search online.')}
+      {loading || searching ? tr('正在查找插件', 'Looking up plugins') : online ? tr('没有找到匹配的插件。', 'No matching plugins.') : tr('本地目录无匹配项，按回车在线搜索。', 'No local matches. Press Enter to search online.')}
     </p>}
     <div className="market-grid" aria-busy={loading || searching}>
       {visible.map(row => {

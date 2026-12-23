@@ -151,7 +151,7 @@ export function BlueprintDraftEditor({ project, initial, canLaunch, close, onLau
       </label>
       <div className="pix-blueprint-draft-actions">
         <button className="dsw-btn-secondary" type="button" disabled={!!busy || !goal.trim()} onClick={() => void generate()}>
-          <Sparkles size={14}/>{busy === 'plan' ? tr('正在生成…', 'Generating…') : tr('帮我分工', 'Plan with AI')}
+          <Sparkles size={14}/>{busy === 'plan' ? tr('正在生成', 'Generating') : tr('帮我分工', 'Plan with AI')}
         </button>
         <button className="dsw-btn-secondary" type="button" disabled={!!busy || tasks.length >= maxTasks} onClick={add}>
           <Plus size={14}/>{tr('添加节点', 'Add node')}
@@ -179,7 +179,7 @@ export function BlueprintDraftEditor({ project, initial, canLaunch, close, onLau
       <div className="pix-blueprint-draft-actions">
         <button className="dsw-btn-secondary" type="button" disabled={!!busy} onClick={() => void tryClose()}>{tr('保存并关闭', 'Save and close')}</button>
         <button className="dsw-btn-primary" type="button" onClick={() => void launch()} disabled={!ready || !!busy}>
-          <Send size={14}/>{busy === 'launch' ? tr('提交中…', 'Submitting…') : risk?.conflictId
+          <Send size={14}/>{busy === 'launch' ? tr('提交中', 'Submitting') : risk?.conflictId
             ? tr('已了解冲突风险，继续并行', 'Accept risk and proceed') : tr('确认计划并执行', 'Confirm and launch')}
         </button>
       </div>

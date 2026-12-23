@@ -128,7 +128,7 @@ export function BlueprintAdjustment({ state, tasks, disabled, apply }: {
           }}>{tr('应用调整', 'Apply changes')}</button>
           <button className="dsw-btn-secondary" type="button" onClick={cancel}>{tr('放弃调整', 'Discard changes')}</button>
         </> : waiting ? <>
-          <span role="status">{tr('正在生成建议…', 'Generating proposal…')}</span>
+          <span role="status">{tr('正在生成建议', 'Generating proposal')}</span>
           <button className="dsw-btn-secondary" type="button" onClick={cancel}>{tr('取消等待', 'Cancel wait')}</button>
         </> : <button className="dsw-btn-secondary" type="button" disabled={disabled || !instruction.trim()}
           onClick={() => void generate(instruction)}>{tr('生成建议', 'Generate proposal')}</button>}

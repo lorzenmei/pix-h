@@ -123,7 +123,7 @@ export function useGitWindow(project: string) {
     activeRef.current = rel
     setActive(rel)
     if (!rel) { setDiff(''); return }
-    setDiff(tr('加载中…', 'Loading…'))
+    setDiff(tr('加载中', 'Loading'))
     try {
       const res = await apiGet<{ ok: boolean; diff: string; error?: string }>(
         `/api/git/diff?project=${q(project)}&path=${q(rel)}`)
@@ -258,7 +258,7 @@ export function useGitWindow(project: string) {
   }
 
   const doPush = async () => {
-    setBusy('push'); setError(''); setPushOutput(tr('正在推送…', 'Pushing…'))
+    setBusy('push'); setError(''); setPushOutput(tr('正在推送', 'Pushing'))
     try {
       const res = await apiPost<{ ok: boolean; push: PushResult; status: GitStatus }>('/api/git/push', {
         project, remote: pushRemote, branch: pushBranch, setUpstream: pushSetUpstream,
@@ -361,7 +361,7 @@ export function useGitWindow(project: string) {
       if (pkt.type !== 'pi_event') return
       const rec = pkt.event || {}
       const et = rec.type
-      if (et === 'agent_start') { setAiState('running'); appendAi({ kind: 'info', text: tr('正在拟写提交说明…', 'Drafting a commit message…') }) }
+      if (et === 'agent_start') { setAiState('running'); appendAi({ kind: 'info', text: tr('正在拟写提交说明', 'Drafting a commit message') }) }
       else if (et === 'message_update' && rec.assistantMessageEvent?.type === 'text_delta') {
         const delta = String(rec.assistantMessageEvent.delta || '')
         suggestion += delta

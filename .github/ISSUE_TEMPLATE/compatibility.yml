@@ -1,0 +1,36 @@
+name: 环境兼容性 / Compatibility
+description: 安装、启动、更新、服务商协议或工具链兼容性
+title: "[Compatibility] "
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及的组件
+      options: [便携包或升级, 源码构建, Electron, Web 浏览器, Pi CLI, 模型协议, MCP 或 Skills, 其他]
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes:
+      label: Pix-H 版本、获取来源及启动方式
+    validations: {required: true}
+  - type: input
+    id: platform
+    attributes:
+      label: 操作系统、架构、浏览器及有关工具版本
+      description: 请按场景补充 Pi CLI、Node.js、npm、Python、Git 等版本。
+    validations: {required: true}
+  - type: textarea
+    id: repro
+    attributes:
+      label: 最小复现步骤、预期和实际结果
+      description: 如涉及模型，仅说明公开的协议和服务商；勿贴密钥、私有 URL 或完整配置。
+    validations: {required: true}
+  - type: textarea
+    id: comparison
+    attributes:
+      label: 最后可用的版本、环境差异或临时解决方法
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 脱敏诊断片段（移除用户名、路径、凭据与配对信息）
+      render: text

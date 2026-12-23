@@ -197,13 +197,13 @@ export function CredentialDialog(props: CredentialProps) {
   const showLabel = reveal ? tr('隐藏', 'Hide') : tr('显示', 'Show')
   const copyLabel = tr('复制本次输入的密钥', 'Copy the newly entered key')
   return <PixDialog title={tr('API 密钥与接入点管理', 'API keys and endpoints')} onClose={() => leave(onBack)}>
-    {!data ? <div className="cred-loading">{error ? <>{status} <button className="dsw-btn-secondary" onClick={() => setRetry(retry + 1)}>{tr('重试', 'Retry')}</button></> : tr('正在读取接入点…', 'Loading endpoints…')}</div> :
+    {!data ? <div className="cred-loading">{error ? <>{status} <button className="dsw-btn-secondary" onClick={() => setRetry(retry + 1)}>{tr('重试', 'Retry')}</button></> : tr('正在读取接入点', 'Loading endpoints')}</div> :
     <fieldset className="credentials" disabled={!!busy}>
       <aside>
         <div className="cred-row"><h3>{tr('接入点', 'Endpoints')}</h3><span className="cred-spacer" />
           <button className="dsw-btn-secondary cred-add" onClick={() => leave(addEndpoint)}><Plus />{tr('添加', 'Add')}</button>
         </div>
-        <input type="search" className="dsw-input" value={filter} placeholder={tr('筛选接入点…', 'Filter endpoints…')} onChange={e => setFilter(e.target.value)} />
+        <input type="search" className="dsw-input" value={filter} placeholder={tr('筛选接入点', 'Filter endpoints')} onChange={e => setFilter(e.target.value)} />
         <nav>
           {!visible.length && <p>{tr('没有匹配的接入点', 'No matching endpoints')}</p>}
           {visible.map(p => {
@@ -234,7 +234,7 @@ export function CredentialDialog(props: CredentialProps) {
               ? `API Key ${tr('已配置', 'configured')} · ${current.masked_key}` : tr('尚未配置 API Key', 'No API key yet')}</small>
           </div>
           {!current?.oauth && <button className="dsw-btn-secondary" title={tr('请求模型目录，不发送对话', 'Check model catalog without sending a chat')} onClick={() => probe(false)}>
-            <Zap />{busy === 'test' ? tr('测试中…', 'Testing…') : tr('测试连通', 'Test connection')}
+            <Zap />{busy === 'test' ? tr('测试中', 'Testing') : tr('测试连通', 'Test connection')}
           </button>}
           {current?.saved && <button className="dsw-btn-secondary cred-remove" onClick={remove}><Trash2 />{tr('删除', 'Delete')}</button>}
         </div>
@@ -265,7 +265,7 @@ export function CredentialDialog(props: CredentialProps) {
             </div>
           </>}
           <div className="cred-row">
-            <button className="dsw-btn-primary" disabled={!dirty} type="submit"><Check />{busy === 'save' ? tr('保存中…', 'Saving…') : tr('保存更改', 'Save changes')}</button>
+            <button className="dsw-btn-primary" disabled={!dirty} type="submit"><Check />{busy === 'save' ? tr('保存中', 'Saving') : tr('保存更改', 'Save changes')}</button>
             {status}
           </div>
         </form>

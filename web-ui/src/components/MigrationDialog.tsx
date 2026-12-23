@@ -93,7 +93,7 @@ export function MigrationDialog({ onClose, onToast, onExport, exportBusy }: {
           <span><ArchiveRestore size={15}/> {tr('迁移包内容', 'Package contents')}</span>
           {info && <b>{info.files} {tr('个文件', 'files')} · {bytesText(info.bytes)}</b>}
         </div>
-        {loading ? <div className="migration-muted">{tr('正在统计本地数据…', 'Measuring local data…')}</div> : info && <>
+        {loading ? <div className="migration-muted">{tr('正在统计本地数据', 'Measuring local data')}</div> : info && <>
           <div className="migration-items">
             {info.items.map(item => <div className="migration-item" key={item.prefix}>
               <span>{tr(item.label, item.label)}</span>
@@ -112,7 +112,7 @@ export function MigrationDialog({ onClose, onToast, onExport, exportBusy }: {
         <p className="migration-note">{tr('回合检查点留在原电脑。迁移后聊天记录仍可查看，但不会带过去旧回合的「查看变更」和撤销记录。',
           'Turn snapshots stay on this computer. Chat history transfers, but past turn diffs and undo data do not.')}</p>
         <button type="button" className="dsw-btn-primary" disabled={busy || loading || exportBusy || Boolean(tooLarge)} onClick={onExport}>
-          <Download size={14}/>{exportBusy ? tr('迁移包正在后台处理…', 'Migration download is in progress…')
+          <Download size={14}/>{exportBusy ? tr('迁移包正在后台处理', 'Migration download is in progress')
             : tr('生成并下载迁移包', 'Generate & download package')}
         </button>
       </section>
@@ -142,7 +142,7 @@ export function MigrationDialog({ onClose, onToast, onExport, exportBusy }: {
         </label>
         <button type="button" className="dsw-btn-primary" disabled={!file || busy} onClick={() => void importPackage()}>
           {busy ? <Loader2 size={14} className="migration-spin"/> : <Upload size={14}/>}
-          {busy ? tr('正在校验并导入…', 'Validating & importing…') : tr('导入迁移包', 'Import package')}
+          {busy ? tr('正在校验并导入', 'Validating & importing') : tr('导入迁移包', 'Import package')}
         </button>
         {result && <div className="migration-result">
           <b>{tr('导入完成', 'Import complete')}</b>

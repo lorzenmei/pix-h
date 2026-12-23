@@ -83,7 +83,7 @@ export function ChatBlueprintPlanner({ project, sessionFile, initialGoal, close,
       {preview ? <details>
         <summary>{tr('查看将附带的上下文', 'Preview included context')} · {preview.history.length + preview.structure.length} {tr('字符', 'characters')}</summary>
         <pre>{[preview.history, preview.structure].filter(Boolean).join('\n\n') || tr('仅发送工程目标', 'Goal only')}</pre>
-      </details> : !error && <p role="status">{tr('正在本机读取预览…', 'Loading local preview…')}</p>}
+      </details> : !error && <p role="status">{tr('正在本机读取预览', 'Loading local preview')}</p>}
       <small>{tr('生成时会将目标和所选上下文发送给规划模型，可能消耗额度。不会启动 Worker。',
         'Generation sends the goal and selected context to the planning model and may incur usage. It does not start workers.')}</small>
       {error && <p role="alert">{error}</p>}
@@ -91,7 +91,7 @@ export function ChatBlueprintPlanner({ project, sessionFile, initialGoal, close,
         <button type="button" className="dsw-btn-secondary" disabled={phase === 'save'} onClick={dismiss}>
           {busy ? tr('取消等待', 'Cancel wait') : tr('取消', 'Cancel')}</button>
         <button type="button" className="dsw-btn-primary" disabled={busy || !preview || !goal.trim() || goal.length > 10000} onClick={generate}>
-          {phase === 'plan' ? tr('正在规划…', 'Planning…') : phase === 'save' ? tr('正在保存…', 'Saving…')
+          {phase === 'plan' ? tr('正在规划', 'Planning') : phase === 'save' ? tr('正在保存', 'Saving')
             : generated ? tr('重试保存', 'Retry save') : tr('生成草案', 'Generate draft')}</button>
       </div>
     </div>
