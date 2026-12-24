@@ -931,10 +931,11 @@ class AsyncPiSession:
 def _build_projects_payload() -> list[dict[str, Any]]:
     unread = config_store.get_unread_norm_set()
     pinned = config_store.get_pinned_sessions()
+    favorites = {sessions_store.norm_path(p) for p in config_store.load_pix_config().get('favorite_sessions', [])}
     pin_order = {os.path.normcase(os.path.normpath(p)): idx for idx, p in enumerate(pinned)}
     projects: list[dict[str, Any]] = []
     # General (projectless) chats
-    pl_sessions = sessions_store.list_sessions(config_store.PROJECTLESS_KEY, limit=25)
+    pl_sessions = sessions_store.list_sessions(config_store.PROJECTLESS_KEY, limit=25, pin_order=pin_order)
     projects.append({
         "path": config_store.PROJECTLESS_KEY,
         "name": "通用对话",
@@ -952,7 +953,7 @@ def _build_projects_payload() -> list[dict[str, Any]]:
         pp = p.get("path") or ""
         if not pp:
             continue
-        sess = sessions_store.list_sessions(pp, limit=25)
+        sess = sessions_store.list_sessions(pp, limit=25, pin_order=pin_order)
         folders = config_store.project_folders(p)
         main = p.get("main_folder")
         projects.append({
@@ -974,6 +975,7 @@ def _build_projects_payload() -> list[dict[str, Any]]:
         for s in project['sessions']:
             norm = os.path.normcase(os.path.normpath(s['file']))
             s['unread'] = norm in unread
+            s['favorite'] = norm in favorites
             if norm in pin_order:
                 s['pinned'] = True
                 s['pin_order'] = pin_order[norm]
@@ -1101,6 +1103,8 @@ def create_web_app(plugins_root: Path | None = None, dist_dir: Path | None = Non
     host.scheduler = scheduler
     app[_SCHEDULER_KEY] = scheduler
     register_scheduler_routes(app, scheduler)
+    from session_management import register_session_management
+    changing_chats = register_session_management(app, active_hubs, scheduler)
     register_ssh_routes(app)
     sidecar = dsh_sidecar.register_dsh_sidecar(app)
     sidecar.gateway.hubs = active_hubs
@@ -1765,6 +1769,11 @@ def create_web_app(plugins_root: Path | None = None, dist_dir: Path | None = Non
                 view = data.get('view')
                 if view is not None and (type(view) is not int or not 0 <= view < 2**31):
                     continue
+                if changing_chats and mtype in ('connect', 'prompt', 'compact', 'enqueue', 'set_model', 'set_thinking'):
+                    target_file = data.get('sessionFile') if mtype == 'connect' else getattr(session, 'session_file', '')
+                    if sessions_store.norm_path(target_file) in changing_chats:
+                        await reject_identity(session, data)
+                        continue
                 if mtype == "connect":
                     if hub.view is not None and (view is None or view < hub.view):
                         continue

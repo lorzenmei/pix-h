@@ -263,3 +263,12 @@ test('replacing a required service on every activation is diagnosed instead of s
   assert.equal(h.plugins[1].status, 'error');
   assert.match(h.plugins[1].failures.join(), /cycle/);
 });
+
+test('desktop-capable plugins are not forced into in-process mode', options, async t => {
+  const f = fixture(t);
+  const pet = f.pkg('dsh-pet', `export function apply() {
+    mark('pet:' + (process.env.DSH_PET_IN_PROCESS ?? 'unset'));
+  }`);
+  await f.start([pet]);
+  assert.deepEqual(f.calls(), ['pet:unset']);
+});

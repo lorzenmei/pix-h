@@ -168,7 +168,7 @@ def _strip_large_data_fast(s: str, only_non_image: bool = False) -> str:
     return "".join(out)
 
 
-_META_VERSION = 4
+_META_VERSION = 5
 _META_INCREMENTAL_MIN = 512 * 1024
 
 
@@ -223,6 +223,7 @@ def _parse_file_meta(f: Path, st: os.stat_result, previous: dict | None = None) 
             name = old.get('file_name') if old else None
             preview = old.get('preview') if old and old.get('has_preview') else None
             count = old['messages'] if old else 0
+            turns = old['turns'] if old else 0
             last_msg_ts = old['activity'] if old else 0.0
             complete = raw_header.endswith(b'\n')
             for raw in fh:
@@ -237,8 +238,10 @@ def _parse_file_meta(f: Path, st: os.stat_result, previous: dict | None = None) 
                 try:
                     entry = json.loads(line)
                 except (json.JSONDecodeError, RecursionError):
+                    turns = -1  # A damaged journal is not an empty chat.
                     continue
                 if not isinstance(entry, dict):
+                    turns = -1
                     continue
                 etype = entry.get("type")
                 if etype == "compaction":
@@ -248,8 +251,11 @@ def _parse_file_meta(f: Path, st: os.stat_result, previous: dict | None = None) 
                 elif etype == "message":
                     msg = entry.get('message')
                     if not isinstance(msg, dict):
+                        turns = -1
                         continue
                     role = msg.get('role')
+                    if role == 'user' and turns >= 0:
+                        turns += 1
                     if role in ("user", "assistant"):
                         count += 1
                         last_msg_ts = max(last_msg_ts, _activity_time(msg.get('timestamp'))
@@ -278,6 +284,7 @@ def _parse_file_meta(f: Path, st: os.stat_result, previous: dict | None = None) 
         "file_name": name,
         "preview": (preview or "")[:64],
         "messages": count,
+        "turns": turns,
     }
 
 
@@ -316,7 +323,8 @@ def get_session_file_name(file_path: str) -> str:
     return ""
 
 
-def list_sessions(cwd: str, limit: int = 200, include_archived: bool = False) -> list[dict]:
+def list_sessions(cwd: str, limit: int = 200, include_archived: bool = False, *,
+                  pin_order: dict[str, int] | None = None) -> list[dict]:
     """列出某工程(或无工程通用区)下的会话, 按修改时间倒序。"""
     root = _sessions_root()
     if not root.exists():
@@ -374,6 +382,9 @@ def list_sessions(cwd: str, limit: int = 200, include_archived: bool = False) ->
         _save_cache()
     # 按会话创建时间倒序固定排列 (避免每次有新消息时侧栏对话跳动重排)
     result.sort(key=lambda x: (x.get("created_at", 0.0), x.get("file", "")), reverse=True)
+    if pin_order:
+        # Apply before the sidebar cap so pinning an older chat always brings it into view.
+        result.sort(key=lambda x: pin_order.get(_norm(x['file']), len(pin_order)))
     return result[:limit]
 
 
@@ -1835,7 +1846,7 @@ def move_session_to_project(file_path: str, target_project_path: str) -> str | N
             if matched_val:
                 s_names[new_str] = matched_val
 
-    for list_key in ("pinned_sessions", "archived_sessions", "unread_sessions"):
+    for list_key in ("pinned_sessions", "favorite_sessions", "archived_sessions", "unread_sessions"):
         lst = cfg.get(list_key)
         if isinstance(lst, list):
             new_lst = []

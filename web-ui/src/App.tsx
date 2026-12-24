@@ -3,6 +3,8 @@ import {
   apiDelete,
   apiGet,
   apiPost,
+  setSessionFlag,
+  type SessionFlagAction,
   type BootstrapData,
   type ChatPreferences,
   type ModelItem,
@@ -13,6 +15,7 @@ import { ConversationView, nextSkillsMode, normalizeSkillsMode, type QueuedItem 
 import { RightPanel, SUBAGENT_TAB_KEY } from './components/RightPanel'
 import { SettingsPage } from './components/SettingsPage'
 import { Sidebar } from './components/Sidebar'
+import type { ManagerRequest } from './components/ChatManager'
 import { RemovalProvider, focusIdleComposer, useRemoval } from './components/RemovalProvider'
 import { syncPlugins, type PluginManifest } from './kernel/pluginLoader'
 import { bindDshHost, publishDshSession, syncDshRuntimePlugins, type DshRuntimeSnapshot } from './kernel/dshModuleLoader'
@@ -52,6 +55,7 @@ const ExtensionCenter = lazy(() => import('./components/ExtensionCenter').then(m
 const BridgeSettings = lazy(() => import('./components/BridgeSettings').then(m => ({ default: m.BridgeSettings })))
 const ModelSettings = lazy(() => import('./components/ModelSettings').then(m => ({ default: m.ModelSettings })))
 const ArchivedSessionsDialog = lazy(() => import('./components/ArchivedSessionsDialog').then(m => ({ default: m.ArchivedSessionsDialog })))
+const ChatManager = lazy(() => import('./components/ChatManager').then(m => ({ default: m.ChatManager })))
 const CodexSyncDialog = lazy(() => import('./components/CodexSyncDialog').then(m => ({ default: m.CodexSyncDialog })))
 const ChangelogDialog = lazy(() => import('./components/ChangelogDialog').then(m => ({ default: m.ChangelogDialog })))
 const SetupWizardDialog = lazy(() => import('./components/SetupWizardDialog').then(m => ({ default: m.SetupWizardDialog })))
@@ -196,6 +200,7 @@ function Workspace() {
   const [gitBranch, setGitBranch] = useState('')
   const [projects, setProjects] = useState<ProjectInfo[]>([])
   const [archivedSessions, setArchivedSessions] = useState<ArchivedSessionInfo[]>([])
+  const [managerRequest, setManagerRequest] = useState<ManagerRequest | null>(null)
   // Pix `_sync_taskbar_badge`: tray / taskbar badge = number of unread sessions (archived already filtered server-side).
   const unreadCount = useMemo(
     () => projects.reduce((n, p) => n + p.sessions.reduce((m, s) => m + (s.unread ? 1 : 0), 0), 0),
@@ -357,12 +362,15 @@ function Workspace() {
     if (rt?.plugins) await syncDshRuntimePlugins(rt.plugins, { openRightTab, toast: showToast }, rt.commands)
   }, [openRightTab, showToast])
 
+  const projectRefresh = useRef(0)
   const refreshProjects = useCallback(async () => {
+    const request = ++projectRefresh.current
     const [res, archived] = await Promise.all([
       apiGet<{ projects: ProjectInfo[] }>('/api/projects'),
       apiGet<{ sessions: ArchivedSessionInfo[] }>('/api/sessions/archived')
         .catch(() => ({ sessions: [] as ArchivedSessionInfo[] })),
     ])
+    if (request !== projectRefresh.current) return
     setProjects(res.projects || [])
     setArchivedSessions(archived.sessions || [])
   }, [])
@@ -1606,20 +1614,59 @@ function Workspace() {
     } catch { showToast(tr('导出失败。', 'Export failed.')) }
   }
 
+  async function chatsChanged(action: string, files: string[], removedProject?: string) {
+    const permanent = action === 'purgeProject' || action === 'purge'
+    const affected = new Set(files.map(normDraftPath).filter(Boolean))
+    const removed = normDraftPath(removedProject || '')
+    const project = activeProjectRef.current
+    const lostProject = !!removed && normDraftPath(project) === removed
+    const lostChat = (permanent || action === 'archive' || action === 'trash')
+      && affected.has(normDraftPath(activeSessionFileRef.current))
+
+    // Discard only purged file drafts. A project's unsent new-chat draft is
+    // independent. Never re-save a purged draft from connectSession or pagehide.
+    if (permanent) {
+      for (const key of affected) delete draftsCacheRef.current[key]
+      if (affected.has(activeDraftKeyRef.current)) {
+        if (draftTimerRef.current) window.clearTimeout(draftTimerRef.current)
+        draftTimerRef.current = null
+        activeDraftKeyRef.current = ''
+      }
+    }
+    if (permanent || action === 'trash' || action === 'archive') {
+      setCompletions(prev => prev.filter(card => !affected.has(normDraftPath(card.sessionFile))
+        && (!removed || normDraftPath(card.project) !== removed)))
+    }
+    // Read the live selection and switch before waiting for the sidebar refresh.
+    if (lostProject || lostChat) await connectSession(lostProject ? '__projectless__' : project, '', true)
+    await refreshProjects()
+  }
+
+  async function updateSessionFlag(file: string, action: SessionFlagAction) {
+    try {
+      const result = await setSessionFlag(file, action)
+      if (!result.ok || result.skipped || !result.files.length) {
+        showToast(tr('未能更新标记，请刷新后重试。', 'Could not update chat. Refresh and retry.'))
+      }
+      await refreshProjects()
+    } catch (err) {
+      showToast(`${tr('更新标记失败', 'Could not update chat')}: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
   async function archiveSessionFile(file: string, archived = true) {
     if (!file) return
     try {
       await apiPost('/api/session/archive', { file, archived })
-      await refreshProjects()
-      if (archived && file === activeSessionFile) await connectSession(activeProject, '', true)
+      await chatsChanged(archived ? 'archive' : 'unarchive', [file])
       showToast(archived ? tr('已归档对话。', 'Chat archived.') : tr('已取消归档。', 'Chat unarchived.'))
     } catch { showToast(tr('归档操作失败。', 'Archive action failed.')) }
   }
 
   async function deleteSessionFile(file: string) {
-    if (!file) return
+    if (!file) return false
     const finish = await confirmRemoval('chat', file)
-    if (!finish) return
+    if (!finish) return false
     try {
       // Move off the doomed draft before the first network wait. A late refresh
       // must never switch away from another chat or overwrite new input.
@@ -1627,27 +1674,31 @@ function Workspace() {
         await connectSession(activeProjectRef.current, '', true)
       }
       const result = await apiDelete<{ ok: boolean }>(`/api/session?file=${encodeURIComponent(file)}`)
-      if (!result.ok) throw new Error(tr('未能删除对话文件', 'Could not remove chat file'))
-      await refreshProjects().then(
-        () => showToast(tr('已删除对话。', 'Chat deleted.')),
-        () => showToast(tr('对话已删除，列表刷新失败。', 'Chat deleted, but refresh failed.')),
+      if (!result.ok) throw new Error(tr('无法移动该对话', 'Could not move this chat'))
+      await chatsChanged('trash', [file]).then(
+        () => showToast(tr('对话已移入回收站。', 'Chat moved to trash.')),
+        () => showToast(tr('已移入回收站，但列表刷新失败。', 'Moved to trash, but refresh failed.')),
       )
+      return true
     } catch (err) {
-      showToast(`${tr('删除失败', 'Delete failed')}: ${err instanceof Error ? err.message : String(err)}`)
+      showToast(`${tr('移入回收站失败', 'Move to trash failed')}: ${err instanceof Error ? err.message : String(err)}`)
+      return false
     } finally { finish() }
   }
 
   async function removeProjectFromList(path: string) {
     const project = projects.find(p => p.path === path)
     const name = project?.name || path
-    const zh = `从工程列表移除「${name}」？\n不会删除磁盘上的任何文件。`
-    const en = `Remove "${name}" from the project list?\nNo files will be deleted.`
+    const zh = `从工程列表移除「${name}」？\n保留所有对话和工程文件。`
+    const en = `Remove "${name}" from the project list?\nAll chats and project files will be kept.`
     if (!window.confirm(tr(zh, en))) return
     try {
       const res = await apiPost<{ ok: boolean; projects: ProjectInfo[] }>('/api/projects/remove', { path })
       setProjects(res.projects || [])
-      if (path === activeProject) await connectSession('__projectless__', '', true)
-      showToast(tr('已从列表移除（未删除任何文件）。', 'Removed from list (no files deleted).'))
+      await chatsChanged('removeProject', [], path).then(
+        () => showToast(tr('已从列表移除，保留所有对话和文件。', 'Removed from list. All chats and files kept.')),
+        () => showToast(tr('已从列表移除，但刷新失败。', 'Removed from list, but refresh failed.')),
+      )
     } catch (err) {
       showToast(`${tr('移除失败', 'Remove failed')}: ${err instanceof Error ? err.message : String(err)}`)
     }
@@ -1836,6 +1887,8 @@ function Workspace() {
           void apiPost('/api/settings', { task_list_view: next }).catch(() => {})
         }}
         onOpenArchived={() => setPanel('archived')}
+        onOpenManager={setManagerRequest}
+        onSessionFlag={updateSessionFlag}
         onRenameSession={(file, title) => void renameSessionFile(file, title)}
         onForkSession={file => void forkSessionFile(file)}
         onExportSession={file => void exportSessionFile(file)}
@@ -2131,8 +2184,9 @@ function Workspace() {
             setDisabledModels(values); void composerPrefs.refresh().catch(() => {})
           }}/>}
         {panel === 'archived' && <ArchivedSessionsDialog
-          onOpenSession={(file, _cwd) => { setPanel(null); void connectSession(activeProject, file, false) }}
-          onChanged={() => void refreshProjects()}
+          onOpenSession={(project, file) => { setPanel(null); void connectSession(project, file, false, true) }}
+          onChanged={() => void refreshProjects().catch(() => showToast(tr('列表刷新失败。', 'Failed to refresh chats.')))}
+          onTrash={deleteSessionFile}
           onToast={showToast}
         />}
         {panel === 'codex-sync' && <CodexSyncDialog
@@ -2149,6 +2203,17 @@ function Workspace() {
         {panel === 'update-station' && <UpdateStationDialog onToast={showToast} />}
         </Suspense>
       </PixDialog>}
+      {managerRequest && <Suspense fallback={null}>
+        <ChatManager
+          request={managerRequest}
+          onClose={() => setManagerRequest(null)}
+          onChanged={chatsChanged}
+          onOpen={(project, file) => {
+            setManagerRequest(null)
+            void connectSession(project || '__projectless__', file, false, true)
+          }}
+        />
+      </Suspense>}
       {piUpdatePanel && (
         <Suspense fallback={null}>
           <PiUpdateDialog

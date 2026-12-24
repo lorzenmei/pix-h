@@ -5,7 +5,7 @@ Covers:
 - Long-Term Memory & /remember rules (/api/memory)
 - Subagent Experts (/api/experts)
 - Skills Workshop (/api/skills)
-- Session Rename / Delete (/api/session/rename, /api/session)
+- Session Rename (/api/session/rename)
 - Git Branch Status (/api/project/git)
 """
 from __future__ import annotations
@@ -24,7 +24,6 @@ import config_store
 import ext_store
 import git_repository
 import memory_store
-import sessions_store
 import subagent_manager
 
 _NO_STORE = {"Cache-Control": "no-store"}
@@ -297,28 +296,6 @@ def register_extra_routes(app: web.Application, *, pi_install_lock=None, pi_busy
             return web.json_response({"ok": False, "error": "file 与 title 必填"}, status=400)
         config_store.set_session_name(sf, title, automatic=False)
         return web.json_response({"ok": True, "file": sf, "title": title})
-
-    async def api_session_delete(req: web.Request) -> web.Response:
-        # The sidebar sends DELETE /api/session?file=..., older callers may send a JSON body.
-        sf = req.query.get("file", "").strip()
-        if not sf:
-            try:
-                body = await req.json()
-            except ValueError:
-                body = {}
-            sf = str((body or {}).get("file") or "").strip()
-        if not sf:
-            return web.json_response({"ok": False, "error": "file 必填"}, status=400)
-        if not Path(sf).is_file():
-            return web.json_response({"ok": False, "error": "对话文件不存在或已被删除"}, status=404)
-        ok = await asyncio.to_thread(sessions_store.delete_session, sf)
-        if ok:
-            try:
-                config_store.set_session_archived(sf, False)
-                config_store.set_session_unread(sf, False)
-            except Exception:  # noqa: BLE001 - metadata cleanup must not fail the delete
-                pass
-        return web.json_response({"ok": bool(ok)})
 
     # ---- Git Status for Active Project
     async def api_project_git(req: web.Request) -> web.Response:
@@ -604,5 +581,4 @@ def register_extra_routes(app: web.Application, *, pi_install_lock=None, pi_busy
     app.router.add_delete("/api/skills/imported/{name}", api_skills_imported_delete)
     app.router.add_delete("/api/skills/{name}", api_skills_delete)
     app.router.add_post("/api/session/rename", api_session_rename)
-    app.router.add_delete("/api/session", api_session_delete)
     app.router.add_get("/api/project/git", api_project_git)

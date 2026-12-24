@@ -23,9 +23,9 @@ fs.mkdirSync(runtimeDir, { recursive: true });
 fs.mkdirSync(dshHomeDir, { recursive: true });
 process.env.PIX_DSH_HOME = dshHomeDir;
 process.env.DSH_HOME = dshHomeDir;
-// Prevent DSH web plugins (like dsh-pet) from downloading a redundant Electron desktop helper
-// when running inside Pix's Web/Electron host shell.
-if (!process.env.DSH_PET_IN_PROCESS) process.env.DSH_PET_IN_PROCESS = '1';
+// Leave desktop-capable plugins free to launch their own helper windows.
+// Upstream dsh-pet sets DSH_PET_IN_PROCESS for its standalone app, where the
+// window runs in-process; the embedded host still needs a separate overlay.
 
 const pixBridge = createPixBridgeServices(pixDir, piAgentDir);
 const gatewayUrl = process.env.PIX_DSH_GATEWAY_URL;

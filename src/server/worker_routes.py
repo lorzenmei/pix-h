@@ -10,6 +10,7 @@ from collections.abc import Callable
 from aiohttp import web
 
 ACTIVE_WORKER_ROOTS_KEY = web.AppKey("pix_active_worker_roots", Callable)
+ACTIVE_WORKER_CHATS_KEY = web.AppKey("pix_active_worker_chats", Callable)
 SUPERAGENT_BRIDGE_KEY = web.AppKey("pix_superagent_bridge", dict)
 
 import config_store
@@ -551,19 +552,26 @@ def register_workers(app):
     app.router.add_post(_BOARD + "/{id}/inspect", inspect)
     app.router.add_post(_BOARD + "/{id}/stop", abort)
     app.router.add_post(_BOARD + "/{id}/retry", retry_worker)
+    def active_workers(statuses):
+        if runtime is not None:
+            for row in runtime.board_worker_rows():
+                if row.get('status') in statuses:
+                    snap = runtime.worker_snapshot(row.get('workerId', ''))
+                    if snap:
+                        yield snap
+
     def active_roots() -> list[str]:
-        if runtime is None:
-            return []
         roots: list[str] = []
-        for row in runtime.board_worker_rows():
-            if row.get("status") in ("running", "queued"):
-                snap = runtime.worker_snapshot(row.get("workerId", ""))
-                if snap:
-                    for key in ("workspacePath", "projectPath", "cwd"):
-                        val = snap.get(key)
-                        if isinstance(val, str) and val:
-                            roots.append(val)
+        for snap in active_workers(('running', 'queued')):
+            for key in ('workspacePath', 'projectPath', 'cwd'):
+                val = snap.get(key)
+                if isinstance(val, str) and val:
+                    roots.append(val)
         return roots
+
+    def active_chats():
+        return [snap['parentSessionFile'] for snap in active_workers(('running', 'queued', 'awaiting_answer'))
+                if snap.get('parentSessionFile')]
 
     def draft_router(model, goal: str, cwd: str):
         raw = _router_request(model, goal, cwd)
@@ -574,6 +582,7 @@ def register_workers(app):
         return tasks
 
     app[ACTIVE_WORKER_ROOTS_KEY] = active_roots
+    app[ACTIVE_WORKER_CHATS_KEY] = active_chats
     register_blueprint_drafts(app, runtime=service)
     register_blueprint_templates(app, runtime=service)
     register_blueprint_routes(app, runtime=service, epoch=lambda: generation, halt=halt, router=draft_router)

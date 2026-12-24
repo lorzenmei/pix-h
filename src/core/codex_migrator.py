@@ -1312,6 +1312,10 @@ def sync_sessions(
         projectless_sessions = 0
         cfg_dirty = False
         deleted_file_norms, deleted_tids = config_store.get_deleted_sessions()
+        # A reversible trash rename must not cause the next sync to reimport the thread.
+        deleted_tids.update(pix_cfg.get('purged_session_ids') or [])
+        for item in PI_SESSIONS_DIR.glob('*/*.jsonl.*.pix-trash'):
+            deleted_tids.add(item.name.rsplit('.jsonl.', 1)[0].rsplit('_', 1)[-1])
 
         total_threads = len(thread_rows)
 

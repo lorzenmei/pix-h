@@ -81,6 +81,16 @@ def _save_one(key: str, text: str, attachments: list[dict]) -> bool:
         return saved
 
 
+def forget_purged_drafts(files: list[str]) -> None:
+    """Forget composer metadata only, never delete the user's attached files."""
+    keys = {normalize_draft_key(file) for file in files}
+    with _DRAFT_LOCK:
+        drafts = config_store.load_session_drafts()
+        kept = {k: v for k, v in drafts.items() if normalize_draft_key(k) not in keys}
+        if len(kept) != len(drafts):
+            config_store.save_session_drafts(kept)
+
+
 def register_draft_routes(app: web.Application) -> None:
     async def get_drafts(_req: web.Request) -> web.Response:
         drafts = await asyncio.to_thread(_load_all)

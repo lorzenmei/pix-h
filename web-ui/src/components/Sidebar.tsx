@@ -1,12 +1,17 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Archive,
+  Brush,
   ListChecks,
   ChevronDown,
   ChevronRight,
   Folder,
   FolderPlus, FolderOpen, ListTree, Clock, Store, KeyRound,
+  ListFilter,
   MessageSquare,
+  Pin,
+  Star,
+  Trash2,
   Plus,
   Puzzle,
   Search,
@@ -15,7 +20,8 @@ import { PixDialog } from './PixDialog'
 import { DshSidebarPanels, DshSidebarFooter, type DshPanel } from '../kernel/dshLayout'
 import { tr, useLanguage } from '../i18n'
 import { formatFullTimestamp, formatRelativeTime, groupSessionsByTime } from './sidebarTime'
-import type { ArchivedSessionInfo, ProjectInfo } from '../api/client'
+import type { ArchivedSessionInfo, ProjectInfo, SessionFlagAction, SessionMeta } from '../api/client'
+import type { ManagerRequest } from './ChatManager'
 
 interface SidebarProps {
   version: string
@@ -36,6 +42,8 @@ interface SidebarProps {
   onAddProject: (path: string) => Promise<void>
   onToggleTaskListView?: (next: 'project' | 'time') => void
   onOpenArchived?: () => void
+  onOpenManager?: (request: ManagerRequest) => void
+  onSessionFlag?: (file: string, action: SessionFlagAction) => void
   onRenameSession?: (file: string, curTitle: string) => void
   onForkSession?: (file: string) => void
   onExportSession?: (file: string) => void
@@ -55,6 +63,15 @@ interface SidebarProps {
   onCycleCodemode: () => void
 }
 
+function SessionIcons({ session, running }: { session: SessionMeta; running: boolean }) {
+  return <span className="session-icons">
+    {running && <i className="run-ring" aria-label={tr('执行中', 'Working')} />}
+    {!running && !session.pinned && !session.favorite && <MessageSquare size={12} opacity={0.7} />}
+    {session.pinned && <Pin size={12} aria-label={tr('已置顶', 'Pinned')} />}
+    {session.favorite && <Star size={12} fill="currentColor" aria-label={tr('已收藏', 'Favorite')} />}
+  </span>
+}
+
 export function Sidebar(props: SidebarProps) {
   const minimal = Boolean(props.minimal)
   const lang = useLanguage()
@@ -69,8 +86,18 @@ export function Sidebar(props: SidebarProps) {
     searchRef.current?.focus()
     searchRef.current?.select()
   }, [props.focusSearchKey])
-  const [sessMenu, setSessMenu] = useState<{ file: string; title: string; x: number; y: number; project?: string; archived?: boolean } | null>(null)
-  const [projMenu, setProjMenu] = useState<{ path: string; name: string; x: number; y: number } | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [sessMenu, setSessMenu] = useState<{
+    file: string; title: string; x: number; y: number; project?: string; archived?: boolean; pinned?: boolean; favorite?: boolean
+  } | null>(null)
+  const [projMenu, setProjMenu] = useState<{ path: string; removable: boolean; x: number; y: number } | null>(null)
+  useLayoutEffect(() => {
+    const menu = menuRef.current
+    const pos = sessMenu || projMenu
+    if (!menu || !pos) return
+    menu.style.left = `${Math.max(8, Math.min(pos.x, window.innerWidth - menu.offsetWidth - 8))}px`
+    menu.style.top = `${Math.max(8, Math.min(pos.y, window.innerHeight - menu.offsetHeight - 8))}px`
+  }, [sessMenu, projMenu])
   useEffect(() => {
     if (!sessMenu && !projMenu) return
     const close = () => { setSessMenu(null); setProjMenu(null) }
@@ -126,6 +153,24 @@ export function Sidebar(props: SidebarProps) {
     () => (timeView ? groupSessionsByTime(props.projects, props.runningFiles, query, lang, nowMs) : []),
     [timeView, props.projects, props.runningFiles, query, lang, nowMs],
   )
+
+  function openSessionMenu(e: React.MouseEvent, session: SessionMeta) {
+    e.preventDefault()
+    setProjMenu(null)
+    setSessMenu({ ...session, x: e.clientX, y: e.clientY })
+  }
+
+  function updateFlag(action: SessionFlagAction) {
+    if (!sessMenu) return
+    setSessMenu(null)
+    props.onSessionFlag?.(sessMenu.file, action)
+  }
+
+  function manageProject(mode: ManagerRequest['mode']) {
+    if (!projMenu || (mode === 'purgeProject' && !projMenu.removable)) return
+    setProjMenu(null)
+    props.onOpenManager?.({ mode, project: projMenu.path })
+  }
 
   function toggleTaskView() {
     const next = !timeView
@@ -211,10 +256,25 @@ export function Sidebar(props: SidebarProps) {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
+        <div className="side-caption">
+          {timeView ? tr('最近对话', 'Recents') : tr('工程', 'Projects')}
+          {props.onOpenManager && <div className="side-chat-tools" role="group" aria-label={tr('对话管理', 'Chat management')}>
+            <button type="button" title={tr('批量管理对话', 'Manage chats')} onClick={() => props.onOpenManager?.({ mode: 'manage' })}>
+              {!minimal && <ListFilter size={14} />}{tr('对话管理', 'Manage')}
+            </button>
+            {!minimal && <>
+              <button type="button" title={tr('智能清理', 'Clean up chats')} aria-label={tr('智能清理', 'Clean up chats')}
+                onClick={() => props.onOpenManager?.({ mode: 'clean' })}><Brush size={14} /></button>
+              <button type="button" title={tr('收藏的对话', 'Favorites')} aria-label={tr('收藏的对话', 'Favorites')}
+                onClick={() => props.onOpenManager?.({ mode: 'favorites' })}><Star size={14} /></button>
+              <button type="button" title={tr('回收站', 'Trash')} aria-label={tr('回收站', 'Trash')}
+                onClick={() => props.onOpenManager?.({ mode: 'trash' })}><Trash2 size={14} /></button>
+            </>}
+          </div>}
+        </div>
       </div>
 
       <div className="sidebar-scroll">
-        <div className="side-caption">{timeView ? tr('最近对话', 'Recents') : tr('工程', 'Projects')}</div>
         {timeView && timeGroups.map((group) => {
           const isOpen = timeExpanded[group.key] !== false
           return (
@@ -243,16 +303,10 @@ export function Sidebar(props: SidebarProps) {
                     className={active ? 'session-row session-time-row active' : 'session-row session-time-row'}
                     title={tip}
                     onClick={() => props.onSelectSession(projectPath, s.file)}
-                    onContextMenu={e => {
-                      e.preventDefault()
-                      setProjMenu(null)
-                      setSessMenu({ file: s.file, title: s.title, x: e.clientX, y: e.clientY })
-                    }}
+                    onContextMenu={e => openSessionMenu(e, s)}
                   >
                     <div className="session-time-main">
-                      {props.runningFiles.includes(s.file)
-                        ? <i className="run-ring" aria-label={tr('执行中', 'Working')} />
-                        : <MessageSquare size={12} style={{ flexShrink: 0, opacity: 0.7 }} />}
+                      <SessionIcons session={s} running={props.runningFiles.includes(s.file)} />
                       <span className="session-name">{s.title}</span>
                       {rel && <time className="session-time">{rel}</time>}
                       {s.unread && <i className="unread-dot" aria-label={tr('未读', 'Unread')} />}
@@ -286,7 +340,8 @@ export function Sidebar(props: SidebarProps) {
                 onContextMenu={e => {
                   e.preventDefault()
                   setSessMenu(null)
-                  setProjMenu({ path: proj.path, name: proj.name, x: e.clientX, y: e.clientY })
+                  const removable = proj.kind === 'project' && !proj.path.startsWith('__')
+                  setProjMenu({ path: proj.path, removable, x: e.clientX, y: e.clientY })
                 }}
               >
                 {isOpen ? <FolderOpen size={14} className="proj-folder-icon" /> : <Folder size={14} className="proj-folder-icon" />}
@@ -315,12 +370,9 @@ export function Sidebar(props: SidebarProps) {
                       className={active ? 'session-row active' : 'session-row'}
                       title={full ? s.title + '\n' + full : s.title}
                       onClick={() => props.onSelectSession(proj.path, s.file)}
-                      onContextMenu={e => {
-                        e.preventDefault()
-                        setSessMenu({ file: s.file, title: s.title, x: e.clientX, y: e.clientY })
-                      }}
+                      onContextMenu={e => openSessionMenu(e, s)}
                     >
-                      {props.runningFiles.includes(s.file)?<i className="run-ring" aria-label={tr('执行中','Working')}/>:<MessageSquare size={12} style={{flexShrink:0,opacity:.7}}/>}
+                      <SessionIcons session={s} running={props.runningFiles.includes(s.file)} />
                       <span className="session-name">{s.title}</span>
                       {rel&&<time className="session-time">{rel}</time>}
                       {s.unread&&<i className="unread-dot" aria-label={tr('未读','Unread')}/>}
@@ -389,32 +441,57 @@ export function Sidebar(props: SidebarProps) {
         <div
           className="pix-ctx-menu"
           role="menu"
-          style={{ left: Math.min(sessMenu.x, Math.max(8, window.innerWidth - 210)), top: Math.min(sessMenu.y, Math.max(8, window.innerHeight - 180)) }}
+          ref={menuRef}
           onPointerDown={e => e.stopPropagation()}
         >
           {sessMenu.archived ? <>
             <button type="button" className="pix-ctx-item" onClick={() => { const m = sessMenu; setSessMenu(null); if (m.project) props.onSelectSession(m.project, m.file) }}><span>{tr('打开对话', 'Open chat')}</span></button>
             {props.onUnarchiveSession && <button type="button" className="pix-ctx-item" onClick={() => { const m = sessMenu; setSessMenu(null); props.onUnarchiveSession?.(m.file) }}><span>{tr('恢复（取消归档）', 'Restore (unarchive)')}</span></button>}
-            {props.onDeleteSession && <><div className="pix-ctx-sep" /><button type="button" className="pix-ctx-item" onClick={() => { const m = sessMenu; setSessMenu(null); props.onDeleteSession?.(m.file) }}><span>{tr('彻底删除', 'Delete permanently')}</span></button></>}
           </> : <>
+            {props.onSessionFlag && <>
+              <button type="button" className="pix-ctx-item" onClick={() => updateFlag(sessMenu.pinned ? 'unpin' : 'pin')}>
+                <span>{sessMenu.pinned ? tr('取消置顶', 'Unpin chat') : tr('置顶对话', 'Pin chat')}</span><Pin size={13} />
+              </button>
+              <button type="button" className="pix-ctx-item" onClick={() => updateFlag(sessMenu.favorite ? 'unfavorite' : 'favorite')}>
+                <span>{sessMenu.favorite ? tr('取消收藏', 'Remove from favorites') : tr('收藏对话', 'Add to favorites')}</span><Star size={13} />
+              </button>
+              <div className="pix-ctx-sep" />
+            </>}
             {props.onRenameSession && <button type="button" className="pix-ctx-item" onClick={() => { const m = sessMenu; setSessMenu(null); props.onRenameSession?.(m.file, m.title) }}><span>{tr('重命名对话', 'Rename chat')}</span></button>}
             {props.onForkSession && <button type="button" className="pix-ctx-item" onClick={() => { const m = sessMenu; setSessMenu(null); props.onForkSession?.(m.file) }}><span>{tr('复制整个对话', 'Clone entire chat')}</span></button>}
             {props.onExportSession && <button type="button" className="pix-ctx-item" onClick={() => { const m = sessMenu; setSessMenu(null); props.onExportSession?.(m.file) }}><span>{tr('导出 Markdown', 'Export Markdown')}</span></button>}
             {props.onArchiveSession && <button type="button" className="pix-ctx-item" onClick={() => { const m = sessMenu; setSessMenu(null); props.onArchiveSession?.(m.file) }}><span>{tr('归档对话', 'Archive chat')}</span></button>}
-            {props.onDeleteSession && <><div className="pix-ctx-sep" /><button type="button" className="pix-ctx-item" onClick={() => { const m = sessMenu; setSessMenu(null); props.onDeleteSession?.(m.file) }}><span>{tr('删除对话', 'Delete chat')}</span></button></>}
+          </>}
+          {props.onDeleteSession && <>
+            <div className="pix-ctx-sep" />
+            <button type="button" className="pix-ctx-item" onClick={() => { setSessMenu(null); props.onDeleteSession?.(sessMenu.file) }}>
+              <span>{tr('删除对话（移入回收站）', 'Delete chat (move to trash)')}</span>
+            </button>
           </>}
         </div>
       )}
-      {projMenu && props.onRemoveProject && (
-        <div
-          className="pix-ctx-menu"
-          role="menu"
-          style={{ left: Math.min(projMenu.x, Math.max(8, window.innerWidth - 250)), top: Math.min(projMenu.y, Math.max(8, window.innerHeight - 120)) }}
-          onPointerDown={e => e.stopPropagation()}
-        >
-          <button type="button" className="pix-ctx-item" onClick={() => { const m = projMenu; setProjMenu(null); props.onRemoveProject?.(m.path) }}>
-            <span>{tr('从列表移除（不删除文件）', 'Remove from list (keep files)')}</span>
+      {projMenu && (
+        <div className="pix-ctx-menu" role="menu" ref={menuRef} onPointerDown={e => e.stopPropagation()}>
+          <button type="button" className="pix-ctx-item" onClick={() => { setProjMenu(null); props.onNewChat(projMenu.path) }}>
+            <span>{tr('新建对话', 'New chat')}</span>
           </button>
+          {props.onOpenManager && <>
+            <div className="pix-ctx-sep" />
+            <button type="button" className="pix-ctx-item" onClick={() => manageProject('manage')}>{tr('批量管理对话', 'Manage chats')}</button>
+            <button type="button" className="pix-ctx-item" onClick={() => manageProject('clean')}>{tr('清理对话', 'Clean up chats')}</button>
+            <button type="button" className="pix-ctx-item" onClick={() => manageProject('archive')}>{tr('归档全部对话', 'Archive all chats')}</button>
+            <button type="button" className="pix-ctx-item" onClick={() => manageProject('clear')}>{tr('清空对话（移入回收站）', 'Move all chats to trash')}</button>
+          </>}
+          {projMenu.removable && <>
+            <div className="pix-ctx-sep" />
+            {props.onRemoveProject && <button type="button" className="pix-ctx-item" onClick={() => { setProjMenu(null); props.onRemoveProject?.(projMenu.path) }}>
+              <span>{tr('从列表移除（保留对话）', 'Remove from list (keep chats)')}</span>
+            </button>}
+            {props.onOpenManager && <button type="button" className="pix-ctx-item project-purge" onClick={() => manageProject('purgeProject')}>
+              <span>{tr('移除工程并彻底删除对话', 'Remove project and permanently delete chats')}</span>
+              <small>{tr('保留工程目录和源代码', 'Keeps project files and source code')}</small>
+            </button>}
+          </>}
         </div>
       )}
     </aside>

@@ -44,12 +44,12 @@ export function RemovalProvider({ children }: { children: ReactNode }) {
     }))
   }
   const chat = prompt?.kind === 'chat'
-  const title = chat ? tr('删除对话', 'Delete chat') : tr('卸载插件', 'Uninstall plugin')
+  const title = chat ? tr('移入回收站', 'Move to trash') : tr('卸载插件', 'Uninstall plugin')
   return <RemovalContext.Provider value={confirm}>
     {children}
     {prompt && <PixDialog title={title} onClose={() => decide(false)}>
       <div className="pix-removal-confirm">
-        <p>{chat ? tr('确定永久删除该对话？此操作不可恢复。', 'Permanently delete this chat? This cannot be undone.')
+        <p>{chat ? tr('将此对话移入回收站？之后可在「对话管理 → 回收站」中恢复。', 'Move this chat to trash? You can restore it from Manage → Trash.')
           : tr(`确定卸载 ${prompt.subject}？`, `Uninstall ${prompt.subject}?`)}</p>
         <div className="pix-market-controls">
           <button className="dsw-btn-secondary" type="button" onClick={() => decide(false)}>{tr('取消', 'Cancel')}</button>
@@ -59,7 +59,7 @@ export function RemovalProvider({ children }: { children: ReactNode }) {
     </PixDialog>}
     {pending.size > 0 && <div className="pix-removal-progress" role="status">
       {Array.from(new Set(pending.values())).map(kind => <span key={kind}>{kind === 'chat'
-        ? tr('正在删除对话并刷新列表', 'Deleting chat and refreshing list')
+        ? tr('正在将对话移入回收站并刷新列表', 'Moving chat to trash and refreshing list')
         : tr('正在卸载并刷新插件', 'Uninstalling and refreshing plugins')}</span>)}
       <progress aria-label={tr('操作进行中', 'Working')} />
     </div>}

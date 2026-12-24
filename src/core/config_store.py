@@ -2951,7 +2951,7 @@ def record_deleted_session(file_path: str, session_id: str = "") -> None:
         cfg["deleted_session_ids"] = del_ids
 
     # 同步清理置顶/归档/未读列表中的残留项
-    for k in ("pinned_sessions", "archived_sessions", "unread_sessions"):
+    for k in ("pinned_sessions", "favorite_sessions", "archived_sessions", "unread_sessions"):
         cur = [str(x) for x in (cfg.get(k) or []) if x and _norm_path(x) != target_norm]
         cfg[k] = cur
     save_pix_config(cfg)

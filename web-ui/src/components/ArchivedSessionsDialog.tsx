@@ -1,35 +1,27 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArchiveRestore, FolderOpen, Trash2 } from 'lucide-react'
-import { apiDelete, apiGet, apiPost } from '../api/client'
+import { apiGet, apiPost, type ArchivedSessionInfo } from '../api/client'
 import { tr } from '../i18n'
-import { useRemoval } from './RemovalProvider'
-
-interface ArchivedItem {
-  file: string
-  title: string
-  cwd: string
-  messages: number
-  mtime: number
-}
 
 export function ArchivedSessionsDialog({
   onOpenSession,
   onChanged,
+  onTrash,
   onToast,
 }: {
-  onOpenSession: (file: string, cwd: string) => void
+  onOpenSession: (project: string, file: string) => void
   onChanged: () => void
+  onTrash: (file: string) => Promise<boolean>
   onToast: (msg: string) => void
 }) {
-  const confirmRemoval = useRemoval()
-  const [items, setItems] = useState<ArchivedItem[]>([])
+  const [items, setItems] = useState<ArchivedSessionInfo[]>([])
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
 
   const reload = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await apiGet<{ sessions: ArchivedItem[] }>('/api/sessions/archived')
+      const res = await apiGet<{ sessions: ArchivedSessionInfo[] }>('/api/sessions/archived')
       setItems(res.sessions || [])
     } catch {
       onToast(tr('无法读取已归档对话。', 'Could not load archived chats.'))
@@ -60,17 +52,7 @@ export function ArchivedSessionsDialog({
   }
 
   async function remove(file: string) {
-    const finish = await confirmRemoval('chat', file)
-    if (!finish) return
-    try {
-      const result = await apiDelete<{ ok: boolean }>(`/api/session?file=${encodeURIComponent(file)}`)
-      if (!result.ok) throw new Error('Delete failed')
-      setItems(prev => prev.filter(x => x.file !== file))
-      onChanged()
-      onToast(tr('已彻底删除。', 'Deleted permanently.'))
-    } catch {
-      onToast(tr('删除失败。', 'Could not delete chat.'))
-    } finally { finish() }
+    if (await onTrash(file)) setItems(prev => prev.filter(x => x.file !== file))
   }
 
   return (
@@ -97,14 +79,14 @@ export function ArchivedSessionsDialog({
                   {it.mtime ? new Date(it.mtime * 1000).toLocaleString() : ''}
                 </div>
               </div>
-              <button type="button" className="dsw-btn-secondary" onClick={() => onOpenSession(it.file, it.cwd)}>
+              <button type="button" className="dsw-btn-secondary" onClick={() => onOpenSession(it.project || '__projectless__', it.file)}>
                 <FolderOpen size={13} />{tr('打开', 'Open')}
               </button>
               <button type="button" className="dsw-btn-secondary" onClick={() => void restore(it.file)}>
                 <ArchiveRestore size={13} />{tr('恢复', 'Restore')}
               </button>
               <button type="button" className="dsw-btn-secondary" onClick={() => void remove(it.file)}>
-                <Trash2 size={13} />{tr('删除', 'Delete')}
+                <Trash2 size={13} />{tr('移入回收站', 'Move to trash')}
               </button>
             </div>
           ))}

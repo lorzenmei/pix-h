@@ -7,7 +7,16 @@ export interface SessionMeta {
   updated_at: number
   unread?: boolean
   pinned?: boolean
+  favorite?: boolean
   pin_order?: number
+}
+
+export type SessionFlagAction = 'pin' | 'unpin' | 'favorite' | 'unfavorite'
+
+export function setSessionFlag(file: string, action: SessionFlagAction) {
+  return apiPost<{ ok: boolean; files: string[]; skipped: number }>('/api/sessions/manage', {
+    action, items: [{ file }],
+  })
 }
 
 export interface ProjectInfo {
