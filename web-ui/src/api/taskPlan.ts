@@ -30,7 +30,7 @@ function parseSteps(raw: unknown, guided = false): PlanStep[] | undefined {
 
 export const planStepDone = (step: PlanStep) => step.status === 'completed' || step.status === 'skipped'
 
-const phases = ['investigate', 'execute', 'correct', 'paused', 'approved', 'verify', 'unverified'] as const
+const phases = ['investigate', 'execute', 'correct', 'paused', 'approved', 'verify', 'unverified', 'handoff', 'independent'] as const
 export interface GuidedPlan {
   taskId: string
   executorId: 'primary'
@@ -41,6 +41,9 @@ export interface GuidedPlan {
   tokens: number
   maxTokens: number
   corrections: number
+  style?: 'autonomous' | 'supervised'
+  redirects?: number
+  checkpoints?: number
 }
 
 export function parseGuidedPlan(raw: any): GuidedPlan | undefined {
@@ -48,5 +51,9 @@ export function parseGuidedPlan(raw: any): GuidedPlan | undefined {
   const { taskId, status, calls, maxCalls, tokens, maxTokens, corrections } = raw
   if (![calls, maxCalls, tokens, maxTokens, corrections].every(n => Number.isSafeInteger(n) && n >= 0)) return
   const steps = parseSteps(raw.steps, true)
-  if (steps) return { taskId, executorId: 'primary', status, steps, calls, maxCalls, tokens, maxTokens, corrections }
+  if (steps) return { taskId, executorId: 'primary', status, steps, calls, maxCalls, tokens, maxTokens, corrections,
+    ...(['autonomous', 'supervised'].includes(raw.style) ? { style: raw.style } : {}),
+    ...(Number.isSafeInteger(raw.checkpoints) && raw.checkpoints >= 0 ? { checkpoints: raw.checkpoints } : {}),
+    ...(Number.isSafeInteger(raw.redirects) && raw.redirects >= 0 ? { redirects: raw.redirects } : {}),
+  }
 }

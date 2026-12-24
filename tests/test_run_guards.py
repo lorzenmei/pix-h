@@ -259,13 +259,13 @@ class SessionGuardTests(unittest.IsolatedAsyncioTestCase):
             'type': 'text_delta', 'delta': 'normal stream'}})
         self.assertIn('normal stream', str(session.partial_snapshot()))
         self.assertEqual((await finish('next answer'))['outcome'], 'success')
-        for status in ('verify', 'unverified', 'paused', 'approved'):
+        for status in ('verify', 'unverified', 'paused', 'approved', 'handoff', 'independent'):
             await session.feed({'type': 'agent_start'})
             await session.feed(snapshot(status, status))
             result = await finish('reply')
             self.assertNotIn('finalError', result)
             self.assertEqual(session.last_completion.reply, 'reply')
-            self.assertEqual(result['outcome'], 'success' if status == 'approved' else 'unknown')
+            self.assertEqual(result['outcome'], 'success' if status in ('approved', 'independent') else 'unknown')
         self.assertNotIn('智能指挥未通过验收', str(packets))
         await session.stop()
 

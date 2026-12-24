@@ -27,7 +27,7 @@ from advisor_routes import ROUTE, register_advisor_routes  # noqa: E402
 from pix_web_server import advisor_launch_env, advisor_project_key  # noqa: E402
 
 
-ADVISOR_DEFAULTS = {"strategy": "balanced", "maxCalls": 0, "maxTokens": 0, "allowCrossProvider": False}
+ADVISOR_DEFAULTS = {"style": "autonomous", "strategy": "balanced", "maxCalls": 0, "maxTokens": 0, "allowCrossProvider": False}
 
 
 class AdvisorSettingsTests(unittest.TestCase):
@@ -79,6 +79,14 @@ class AdvisorSettingsTests(unittest.TestCase):
                                                   "maxTokens": -1, "allowCrossProvider": "yes"}})
         loaded = config_store.get_advisor_settings()
         self.assertEqual({k: loaded[k] for k in ADVISOR_DEFAULTS}, ADVISOR_DEFAULTS)
+
+    def test_guidance_style_is_separate_from_budget_and_preserves_legacy_guidance(self):
+        config_store.save_pix_config({"advisor": {"mode": "guided"}})
+        self.assertEqual(config_store.get_advisor_settings()["style"], "supervised")
+        config_store.set_advisor_settings({"style": "autonomous"})
+        self.assertEqual(config_store.set_advisor_settings({"strategy": "strict"})["style"], "autonomous")
+        with self.assertRaises(ValueError):
+            config_store.set_advisor_settings({"style": "unchecked"})
 
     def test_only_permanent_purge_forgets_the_original_override(self):
         root = Path(self.tmp) / "sessions"

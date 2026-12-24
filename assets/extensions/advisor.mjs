@@ -1,5 +1,6 @@
 // Advice and guided execution share one read-only model transport and per-request meter.
 import { createGuidance } from './advisor_guided.mjs';
+import { capabilities } from './advisor_collaboration.mjs';
 import { ask, newMeter } from './advisor_request.mjs';
 import { messagesOf, plain, recentEvidence } from './advisor_evidence.mjs';
 import { readFileSync, statSync } from "node:fs";
@@ -313,7 +314,7 @@ export default function (pi) {
     if (effectiveAdvisorMode(cfg, ADVISOR_PROJECT) !== 'guided') return;
     pending = [];
     const active = meter;
-    guided = createGuidance({ cfg, meter, request,
+    guided = createGuidance({ cfg, meter, request, capabilities: () => capabilities(pi),
       emit: (key, data) => { if (meter === active) publish(() => emit(key, data)); },
       valid: () => active === meter && matches(cfg) });
     return guided.start(event, ctx);

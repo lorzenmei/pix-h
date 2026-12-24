@@ -11,6 +11,7 @@ export interface AdvisorSettings {
   interval: number
   scope: AdvisorScope
   projects: string[]
+  style: 'autonomous' | 'supervised'
   strategy: AdvisorStrategy
   maxCalls: number
   maxTokens: number // cumulative budget; zero uses the strategy default
@@ -19,7 +20,7 @@ export interface AdvisorSettings {
 
 export const DEFAULT_ADVISOR_SETTINGS: AdvisorSettings = {
   mode: 'off', provider: '', model: '', interval: 10, scope: 'all', projects: [],
-  strategy: 'balanced', maxCalls: 0, maxTokens: 0, allowCrossProvider: false,
+  style: 'autonomous', strategy: 'balanced', maxCalls: 0, maxTokens: 0, allowCrossProvider: false,
 }
 
 export interface AdvisorSnapshot {
@@ -43,6 +44,7 @@ function snapshot(res: Response): AdvisorSnapshot {
     interval: Number.isInteger(res.interval) ? Math.max(2, Math.min(50, res.interval!)) : 10,
     scope: res.scope === 'selected' ? 'selected' : 'all',
     projects: Array.isArray(res.projects) ? res.projects.filter((item): item is string => typeof item === 'string') : [],
+    style: res.style === 'autonomous' ? 'autonomous' : 'supervised',
     strategy: res.strategy === 'economy' || res.strategy === 'strict' ? res.strategy : 'balanced',
     maxCalls: budget(res.maxCalls, 50),
     maxTokens: budget(res.maxTokens, 1_000_000),

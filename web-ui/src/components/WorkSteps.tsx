@@ -129,9 +129,9 @@ export function WorkSteps({ turn, busy, finishing = false, follow, expandByDefau
 
   const thoughts = steps.filter(s => s.part.kind === 'thinking').length
   const tools = steps.filter(s => s.part.kind === 'tool').length
-  const advisorSteps = steps.filter(s => isAdvisorAdvicePart(s.part)).length
+  const advisorSteps = turn.guided?.calls ?? steps.filter(s => isAdvisorAdvicePart(s.part)).length
   const adoptedSteps = steps.filter(s => isAdvisorAdoptedPart(s.part)).length
-  const checkpointSteps = steps.filter(s => isAdvisorCheckpointTool(s.part)).length
+  const checkpointSteps = turn.guided?.checkpoints ?? steps.filter(s => isAdvisorCheckpointTool(s.part)).length
   const elapsedMs = turnElapsed(turn, busy ? now : undefined)
   const secs = elapsedMs === undefined ? undefined : Math.floor(elapsedMs / 1000)
   const elapsed = formatElapsed(elapsedMs)

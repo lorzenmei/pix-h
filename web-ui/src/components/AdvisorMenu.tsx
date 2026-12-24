@@ -382,8 +382,21 @@ function GuidedBudget({ settings, busy, update }: {
 
   return <div className="advisor-budget">
     <label className="advisor-field">
+      <span>{tr('指挥风格', 'Guidance style')}</span>
+      <select name="style" className="dsw-input" value={settings.style} disabled={busy}
+        onChange={event => void update({ style: event.target.value as AdvisorSettings['style'] })}>
+        <option value="autonomous">{tr('自主协作（推荐）', 'Autonomous collaboration (recommended)')}</option>
+        <option value="supervised">{tr('严格指挥', 'Supervised execution')}</option>
+      </select>
+    </label>
+    <p className="advisor-hint">{settings.style === 'autonomous'
+      ? tr('阶段内可继续编辑已获授权的文件。重复受阻时可选择仅本轮由主模型接管。',
+        'Continue editing approved files within a milestone. If stuck, choose a one-task handoff.')
+      : tr('每次文件修改前由顾问检查。重复受阻时可重新规划或选择接管。',
+        'Review each file modification. Replan or take over if progress stalls.')}</p>
+    <label className="advisor-field">
       <span>{tr('顾问预算策略', 'Advisor budget strategy')}</span>
-      <select className="dsw-input" value={strategy} disabled={busy}
+      <select name="strategy" className="dsw-input" value={strategy} disabled={busy}
         onChange={event => void update({ strategy: event.target.value as AdvisorSettings['strategy'] })}>
         {Object.entries(STRATEGIES).map(([id, item]) => <option key={id} value={id}>
           {tr(item.label, item.labelEn)} · {tr(`${item.calls} 次`, `${item.calls} calls`)} · {item.tokens} tokens

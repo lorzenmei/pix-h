@@ -41,6 +41,9 @@ export function proposal(name, args) {
   for (const key of ['path', 'command', 'pattern', 'query', 'code', 'content', 'oldText', 'newText']) {
     if (typeof args?.[key] === 'string') fields[key] = clip(clean(args[key]), 700);
   }
+  if (name === 'read') {
+    for (const key of ['offset', 'limit']) if (Number.isSafeInteger(args?.[key])) fields[key] = args[key];
+  }
   if (name === 'edit' && Array.isArray(args?.edits)) {
     fields.edits = args.edits.slice(0, 4).map(e => ({
       before: clip(clean(e?.oldText), 360), after: clip(clean(e?.newText), 360),

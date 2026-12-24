@@ -92,6 +92,17 @@ test('overages and unverified results stay visible without carrying a timeout in
   assert.match(render(fresh), /已超出提醒阈值/)
 })
 
+test('handoff is displayed as independent and never as advisor approval', () => {
+  const data = { ...advice, guided: { ...guided, status: 'independent', style: 'autonomous', redirects: 1, checkpoints: 2, calls: 4 } }
+  const recorded = normalizeHistoryMessages([question, { role: 'advisor_intervention', ...data }, reply])
+  const [turn] = conversationTimeline(recorded)
+  assert.equal(turn.guided.checkpoints, 2)
+  assert.match(render(turn), /主模型独立答复，未经顾问验收/)
+  assert.match(render(turn), /自主协作/)
+  assert.match(render(turn), /调整方案/)
+  assert.doesNotMatch(render(turn), /已通过/)
+})
+
 test('a rejected draft placeholder remains a work step, never part of the delivered reply', () => {
   const interim = { ...reply, entry_id: 'pending', pixGuidedInterim: true, content: [{ type: 'text', text: 'Review requested' }] }
   let live = normalizeHistoryMessages([question])

@@ -2724,7 +2724,10 @@ def _normalize_advisor(raw: object) -> dict:
             if value and value not in projects:
                 projects.append(value)
     strategy = raw.get("strategy")
+    # Keep existing guided sessions supervised unless the user opts in.
+    style = raw.get("style", "supervised" if mode == "guided" else "autonomous")
     return {"mode": mode, "provider": provider, "model": model,
+            "style": "autonomous" if style == "autonomous" else "supervised",
             "interval": max(2, min(50, interval)), "scope": scope, "projects": projects,
             "strategy": strategy if strategy in ADVISOR_STRATEGIES else "balanced",
             "allowCrossProvider": raw.get("allowCrossProvider") is True,
@@ -2740,6 +2743,10 @@ def _patch_advisor(current: dict, patch: dict) -> dict:
     if not isinstance(patch, dict):
         raise ValueError("advisor settings must be an object")
     next_value = dict(current)
+    if "style" in patch:
+        if patch["style"] not in ("autonomous", "supervised"):
+            raise ValueError("invalid advisor style")
+        next_value["style"] = patch["style"]
     if "strategy" in patch:
         if patch["strategy"] not in ADVISOR_STRATEGIES:
             raise ValueError("invalid advisor strategy")

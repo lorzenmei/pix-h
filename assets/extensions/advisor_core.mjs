@@ -28,6 +28,7 @@ export function normalizeAdvisorConfig(raw) {
     ? [...new Set(value.projects.filter(item => typeof item === "string").map(item => item.trim().slice(0, 500)).filter(Boolean))].slice(0, 500)
     : [];
   const result = { mode, provider: provider && model ? provider : "", model: provider && model ? model : "", interval, scope, projects };
+  if (mode === 'guided') result.style = value.style === 'autonomous' ? 'autonomous' : 'supervised';
   if (['economy', 'balanced', 'strict'].includes(value.strategy)) result.strategy = value.strategy;
   if (Number.isInteger(value.maxCalls) && value.maxCalls > 0) result.maxCalls = Math.min(50, value.maxCalls);
   if (Number.isInteger(value.maxTokens) && value.maxTokens > 0) result.maxTokens = Math.min(1000000, value.maxTokens);

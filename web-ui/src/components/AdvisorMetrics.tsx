@@ -10,6 +10,8 @@ function phaseLabel(status: GuidedPlan['status']) {
     case 'correct': return tr('纠错中', 'Correcting')
     case 'paused': return tr('已暂停', 'Paused')
     case 'approved': return tr('已通过', 'Approved')
+    case 'handoff': return tr('主模型已接管', 'Handed off to executor')
+    case 'independent': return tr('主模型独立答复，未经顾问验收', 'Independent reply, not advisor-reviewed')
     case 'verify': return tr('核验中', 'Verifying')
     case 'unverified': return tr('未核验', 'Unverified')
   }
@@ -40,7 +42,9 @@ export function AdvisorMetrics({ turn, open }: { turn: ChatTurn; open: boolean }
       {(guided.calls > guided.maxCalls || guided.tokens > guided.maxTokens) &&
         <span className="work-guided-overage">{tr('已超出提醒阈值', 'Over budget reminder')}</span>}
       <span>{tr('指导调用', 'Guidance calls')} {guided.calls}/{guided.maxCalls}</span>
+      {guided.style && <span>{guided.style === 'autonomous' ? tr('自主协作', 'Autonomous') : tr('严格指挥', 'Supervised')}</span>}
       <span>{tr('纠错', 'Corrections')} {guided.corrections}</span>
+      {!!guided.redirects && <span>{tr('调整方案', 'Redirects')} {guided.redirects}</span>}
       <span>{tr('预算用量', 'Budget used')} {guided.tokens.toLocaleString()}/{guided.maxTokens.toLocaleString()} tok</span>
     </div>}
     {usage && <div title={breakdown(usage.total, usage)}>

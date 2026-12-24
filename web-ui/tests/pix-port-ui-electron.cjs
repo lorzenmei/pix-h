@@ -350,9 +350,16 @@ async function run() {
     })()`)
     const budgetText = () => js('document.querySelector(".advisor-budget").textContent')
     assert.match(await budgetText(), /超额后仍会调用顾问完成当前任务/)
+    for (const [style, hint] of [['supervised', '每次文件修改前'], ['autonomous', '阶段内可继续编辑']]) {
+      await js(`(() => {
+        const select = document.querySelector('.advisor-budget select[name=style]');
+        select.value = '${style}'; select.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`)
+      await until(async () => (await budgetText()).includes(hint), style)
+    }
     for (const [strategy, limit] of [['economy', '3 次或累计 15000 tokens'], ['strict', '15 次或累计 300000 tokens']]) {
       await js(`(() => {
-        const select = document.querySelector('.advisor-budget select');
+        const select = document.querySelector('.advisor-budget select[name=strategy]');
         select.value = '${strategy}'; select.dispatchEvent(new Event('change', { bubbles: true }));
       })()`)
       await until(async () => (await budgetText()).includes(limit), strategy)

@@ -629,7 +629,7 @@ class AsyncPiSession:
                 result = replace(result, status='error', error='顾问审阅超时，请重新发送消息。')
             elif guided == 'paused' and not result.reply:
                 result = replace(result, status='error', error='顾问已暂停操作，执行模型没有返回答复。')
-            elif guided != 'approved':
+            elif guided not in ('approved', 'independent'):
                 result = replace(result, status='unknown')
         self.last_completion = result
         self.running = False
