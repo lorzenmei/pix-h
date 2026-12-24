@@ -226,6 +226,49 @@ class SessionGuardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('unreviewed', str(emitted), 'ordinary streaming resumes next run')
         await session.stop()
 
+    async def test_guided_timeout_does_not_poison_reused_session_or_next_review(self):
+        session = _FakeSession([])
+        session.online = True
+        packets = []
+
+        async def receive(packet):
+            packets.append(packet['event'])
+
+        def snapshot(task, status, kind='guided_final'):
+            return {'type': 'entry_appended', 'entry': {'customType': 'pix-advisor', 'data': {
+                'kind': kind, 'guided': {'taskId': task, 'status': status}}}}
+
+        async def finish(reply):
+            await session.feed({'type': 'message_end', 'message': {
+                'role': 'assistant', 'stopReason': 'stop', 'content': reply}})
+            await session.feed({'type': 'agent_settled'})
+            return packets[-1]
+
+        session.rebind_send(receive)
+        await session.feed({'type': 'agent_start'})
+        late = snapshot('timed-out', 'paused', 'guided_timeout')
+        await session.feed(late)
+        result = await finish('顾问审阅超时')
+        self.assertEqual(result['outcome'], 'error')
+        self.assertIn('超时', result['finalError'])
+        self.assertFalse(session.of_type('prompt'))
+        await session.feed(late)  # after settlement
+        await session.feed({'type': 'agent_start'})
+        await session.feed(late)  # delayed while the next task is active
+        await session.feed({'type': 'message_update', 'assistantMessageEvent': {
+            'type': 'text_delta', 'delta': 'normal stream'}})
+        self.assertIn('normal stream', str(session.partial_snapshot()))
+        self.assertEqual((await finish('next answer'))['outcome'], 'success')
+        for status in ('verify', 'unverified', 'paused', 'approved'):
+            await session.feed({'type': 'agent_start'})
+            await session.feed(snapshot(status, status))
+            result = await finish('reply')
+            self.assertNotIn('finalError', result)
+            self.assertEqual(session.last_completion.reply, 'reply')
+            self.assertEqual(result['outcome'], 'success' if status == 'approved' else 'unknown')
+        self.assertNotIn('智能指挥未通过验收', str(packets))
+        await session.stop()
+
     async def test_hung_tool_warns_then_aborts_once_without_resend(self):
         with patch.object(run_guards, "TOOL_TIMEOUT_FLOOR_S", 0.05), \
              patch.object(run_guards, "BASH_DEFAULT_TIMEOUT_S", 0.0), \

@@ -1,7 +1,7 @@
 // Advice and guided execution share one read-only model transport and per-request meter.
 import { createGuidance } from './advisor_guided.mjs';
 import { ask, newMeter } from './advisor_request.mjs';
-import { messagesOf, recentEvidence } from './advisor_evidence.mjs';
+import { messagesOf, plain, recentEvidence } from './advisor_evidence.mjs';
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -95,10 +95,18 @@ export default function (pi) {
       emit('pix-advisor-usage', { ...usage, kind, at: Date.now() });
     });
   }
+  // Advisory thresholds are fixed at kickoff. Editing them must not invalidate
+  // a decision in flight, but scope, mode, model and consent changes still do.
+  function matches(cfg) {
+    const ignore = cfg.mode === 'guided' ? ['maxCalls', 'maxTokens', 'strategy'] : [];
+    const relevant = (key, value) => ignore.includes(key) ? undefined : value;
+    return JSON.stringify(config(), relevant) === JSON.stringify(cfg, relevant);
+  }
   function request(ctx, cfg, kind, systemPrompt, build, signal) {
     const active = meter;
-    return ask({ ctx, cfg, meter, kind, systemPrompt, build, signal, journal,
-      stillValid: () => meter === active && JSON.stringify(config()) === JSON.stringify(cfg) });
+    return ask({ ctx, cfg, meter, kind, systemPrompt, build, signal,
+      journal: entry => { if (meter === active) journal(entry); },
+      stillValid: () => meter === active && matches(cfg) });
   }
   let advisorCalls = 0;
   let initialReviewed = false;
@@ -299,32 +307,41 @@ export default function (pi) {
     syncTools();
   }
   pi.on('session_start', (_event, ctx) => reset(ctx));
-  pi.on('before_agent_start', async (event, ctx) => {
+  async function begin(event, ctx) {
     reset(ctx);
     const cfg = config();
     if (effectiveAdvisorMode(cfg, ADVISOR_PROJECT) !== 'guided') return;
     pending = [];
     const active = meter;
-    guided = createGuidance({ cfg, meter, request, emit: (key, data) => publish(() => emit(key, data)),
-      valid: () => active === meter && JSON.stringify(cfg) === JSON.stringify(config()) });
+    guided = createGuidance({ cfg, meter, request,
+      emit: (key, data) => { if (meter === active) publish(() => emit(key, data)); },
+      valid: () => active === meter && matches(cfg) });
     return guided.start(event, ctx);
-  });
+  }
+  pi.on('before_agent_start', begin);
   // Only the current task's instruction belongs in the executor context. Keep
   // the shared plan available after compaction without replaying stale directives.
   pi.on('context', ({ messages }) => {
-    const current = messages.filter(m => m.customType !== 'pix-guided-directive');
+    const current = messages.filter(m => m.customType !== 'pix-guided-directive' && !m.pixGuidedNotice);
     if (guided) current.push({ role: 'custom', customType: 'pix-guided-directive',
       content: guided.directive(), display: false, timestamp: Date.now() });
     if (guided || current.length !== messages.length) return { messages: current };
   });
-  pi.on('message_end', (event, ctx) => {
+  pi.on('message_start', event => { if (guided && event.message.role === 'assistant') flush(); });
+  pi.on('message_end', async (event, ctx) => {
     if (!guided) return;
+    // A queued user follow-up can enter Pi without a new before_agent_start.
+    // A steering update during active work, however, keeps the current task.
+    if (event.message.role === 'user' && guided.ended()) {
+      await begin({ messageType: 'user', prompt: plain(event.message.content) }, ctx);
+      if (!guided) return;
+    }
     if (event.message.customType === 'pix-guided-directive' || event.message.role === 'assistant') flush();
     return guided.messageEnd(event, ctx);
   });
   pi.on('tool_call', (event, ctx) => guided?.beforeTool(event, ctx));
   pi.on('tool_result', event => guided?.observe(event));
-  pi.on('agent_settled', () => { guided = undefined; pending = null; });
+  pi.on('agent_settled', () => { guided = undefined; pending = null; meter = newMeter(); });
   pi.on('session_shutdown', () => { guided = undefined; suspended = []; pending = null; meter = newMeter(); });
 
   pi.on("turn_end", async (event, ctx) => {

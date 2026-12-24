@@ -20,5 +20,6 @@
 .work-advisor-metrics small { display: block; color: var(--dsw-alias-text-muted); font-size: 11px; font-weight: 400; }
 .work-guided-status { display: flex; flex-wrap: wrap; column-gap: 12px; }
 .work-guided-status strong { color: var(--dsw-alias-accent); }
+.work-guided-overage, .work-guided-status[data-status='unverified'] strong,
 .work-guided-status[data-status='paused'] strong, .work-guided-status[data-status='correct'] strong { color: var(--pix-status-warn, #d99f00); }
 .work-guided-status[data-status='approved'] strong { color: var(--pix-status-ok); }

@@ -154,6 +154,8 @@ class AsyncPiSession:
         self._phase_model: tuple[str, str, str] = ("", "", "")
         self._run_had_user = False
         self._guided_status = ''
+        self._guided_task = ''
+        self._last_guided_task = ''
         self._partial_blocks: dict[tuple[str, int], list[str]] = {}
         self._partial_chars = 0
         self._run_started_at: int | None = None
@@ -221,6 +223,7 @@ class AsyncPiSession:
         if session_file and not Path(session_file).is_file():
             return False, "找不到该对话，请在侧栏选择其他对话。"
         self._turn = TurnLifecycle()
+        self._reset_guidance()
         self.last_completion = None
         self._guards.new_user_turn()
         argv = pi_backend.resolve_pi_argv()
@@ -608,15 +611,26 @@ class AsyncPiSession:
         except (ConnectionError, OSError):
             pass  # The reader owns disconnect reporting.
 
+    def _reset_guidance(self) -> None:
+        if self._guided_task:
+            self._last_guided_task = self._guided_task
+        self._guided_task = self._guided_status = ''
+
     async def _settle(self, rec: dict, *, native: bool) -> None:
         result = self._turn.finish(native=native)
         if result is None:
             return  # Late or duplicate terminal record.
-        guided, self._guided_status = self._guided_status, ''
-        # An unapproved run must not become a successful scheduler receipt or
-        # start a fresh budget via the empty-reply recovery mechanism.
-        if guided and guided != 'approved' and result.status not in ('error', 'aborted'):
-            result = replace(result, status='error', error='智能指挥未通过验收，请核对顾问记录。')
+        guided = self._guided_status
+        self._reset_guidance()
+        # A review snapshot is not a transport error. Preserve real executor
+        # errors/cancellations and never publish an unverified scheduler success.
+        if guided and result.status not in ('error', 'aborted'):
+            if guided == 'timeout':
+                result = replace(result, status='error', error='顾问审阅超时，请重新发送消息。')
+            elif guided == 'paused' and not result.reply:
+                result = replace(result, status='error', error='顾问已暂停操作，执行模型没有返回答复。')
+            elif guided != 'approved':
+                result = replace(result, status='unknown')
         self.last_completion = result
         self.running = False
         self._clear_partial()
@@ -766,7 +780,15 @@ class AsyncPiSession:
             entry = rec.get('entry') or {}
             if (isinstance(entry, dict) and entry.get('customType') == 'pix-advisor'
                     and isinstance(entry.get('data'), dict) and isinstance(entry['data'].get('guided'), dict)):
-                self._guided_status = entry['data']['guided'].get('status') or 'pending'
+                data = entry['data']
+                task = data['guided'].get('taskId') or ''
+                if not self._turn.run_id or (task and task == self._last_guided_task):
+                    return  # late event after interruption, possibly during the next prompt
+                if self._guided_task and task != self._guided_task:
+                    self._reset_guidance()
+                self._guided_task = task
+                self._guided_status = 'timeout' if data.get('kind') == 'guided_timeout' else (
+                    data['guided'].get('status') or 'pending')
         if etype == 'message_update' and self._guided_status:
             return
         new_run = etype == "agent_start" and not self._turn.run_id
@@ -775,6 +797,7 @@ class AsyncPiSession:
         if etype == "agent_start":
             self._unwritten_chat = False
             if new_run:
+                self._reset_guidance()
                 self._run_had_user = False
                 self._user_abort_sent = False
             if self._turn.started:

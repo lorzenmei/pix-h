@@ -30,7 +30,7 @@ function parseSteps(raw: unknown, guided = false): PlanStep[] | undefined {
 
 export const planStepDone = (step: PlanStep) => step.status === 'completed' || step.status === 'skipped'
 
-const phases = ['investigate', 'execute', 'correct', 'paused', 'approved', 'verify'] as const
+const phases = ['investigate', 'execute', 'correct', 'paused', 'approved', 'verify', 'unverified'] as const
 export interface GuidedPlan {
   taskId: string
   executorId: 'primary'

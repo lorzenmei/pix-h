@@ -75,6 +75,23 @@ test('unknown, partial and explicitly free prices are distinct even on a quiet r
   assert.match(render(partial), /free · 4 tok · \$0/)
 })
 
+test('overages and unverified results stay visible without carrying a timeout into the next reply', () => {
+  let live = normalizeHistoryMessages([question, reply])
+  live = liveMessages(live, { type: 'agent_settled', outcome: 'error', finalError: '顾问审阅超时' })
+  live = liveMessages(live, { type: 'message_end', message: { ...question, timestamp: question.timestamp + 5000, content: 'new prompt' } })
+  live = liveMessages(live, { type: 'agent_start' })
+  const data = { ...advice, guided: { ...guided, calls: 9, status: 'unverified' } }
+  live = liveMessages(live, { type: 'entry_appended', entry: { id: 'next', customType: 'pix-advisor', data } })
+  live = liveMessages(live, { type: 'message_end', message: reply })
+  live = liveMessages(live, { type: 'agent_settled', outcome: 'unknown' })
+  const [old, fresh] = conversationTimeline(live)
+  assert.match(old.error, /超时/)
+  assert.equal(fresh.error, undefined)
+  assert.equal(fresh.reply, 'done')
+  assert.match(render(fresh), /未核验/)
+  assert.match(render(fresh), /已超出提醒阈值/)
+})
+
 test('a rejected draft placeholder remains a work step, never part of the delivered reply', () => {
   const interim = { ...reply, entry_id: 'pending', pixGuidedInterim: true, content: [{ type: 'text', text: 'Review requested' }] }
   let live = normalizeHistoryMessages([question])

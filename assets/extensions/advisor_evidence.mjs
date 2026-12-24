@@ -61,7 +61,8 @@ export function recentEvidence(messages, budget) {
   const rows = [];
   for (let i = messages.length - 1; i >= 0 && budget > 0; i--) {
     const m = messages[i];
-    if (!m) continue;
+    // Runtime stop notices and discarded draft placeholders are not task evidence.
+    if (!m || m.pixGuidedNotice || m.pixGuidedInterim) continue;
     let text = '';
     if (m.role === 'toolResult') {
       text = JSON.stringify(evidence(m));

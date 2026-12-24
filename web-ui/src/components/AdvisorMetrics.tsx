@@ -11,6 +11,7 @@ function phaseLabel(status: GuidedPlan['status']) {
     case 'paused': return tr('已暂停', 'Paused')
     case 'approved': return tr('已通过', 'Approved')
     case 'verify': return tr('核验中', 'Verifying')
+    case 'unverified': return tr('未核验', 'Unverified')
   }
 }
 
@@ -36,6 +37,8 @@ export function AdvisorMetrics({ turn, open }: { turn: ChatTurn; open: boolean }
   return <div className="work-advisor-metrics">
     {guided && <div className="work-guided-status" data-status={guided.status}>
       <strong>{tr('顾问指导', 'Guided')} · {phaseLabel(guided.status)}</strong>
+      {(guided.calls > guided.maxCalls || guided.tokens > guided.maxTokens) &&
+        <span className="work-guided-overage">{tr('已超出提醒阈值', 'Over budget reminder')}</span>}
       <span>{tr('指导调用', 'Guidance calls')} {guided.calls}/{guided.maxCalls}</span>
       <span>{tr('纠错', 'Corrections')} {guided.corrections}</span>
       <span>{tr('预算用量', 'Budget used')} {guided.tokens.toLocaleString()}/{guided.maxTokens.toLocaleString()} tok</span>

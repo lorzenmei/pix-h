@@ -349,6 +349,7 @@ async function run() {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`)
     const budgetText = () => js('document.querySelector(".advisor-budget").textContent')
+    assert.match(await budgetText(), /超额后仍会调用顾问完成当前任务/)
     for (const [strategy, limit] of [['economy', '3 次或累计 15000 tokens'], ['strict', '15 次或累计 300000 tokens']]) {
       await js(`(() => {
         const select = document.querySelector('.advisor-budget select');

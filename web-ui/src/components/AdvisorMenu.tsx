@@ -405,16 +405,16 @@ function GuidedBudget({ settings, busy, update }: {
           placeholder={String(preset.tokens)} value={draftTokens} onChange={event => setDraftTokens(event.target.value)} />
       </label>
       <p className="advisor-hint">{tr('留空或填 0 随策略', 'Blank or 0 uses preset')}</p>
-      <button type="submit" disabled={busy || !valid || !dirty}>{tr('应用额度', 'Apply limits')}</button>
+      <button type="submit" disabled={busy || !valid || !dirty}>{tr('应用提醒', 'Apply thresholds')}</button>
       {!valid && <p role="alert" className="advisor-error">{tr('请输入范围内的整数或 0。', 'Enter integers in the ranges shown or 0.')}</p>}
     </form>
     <p className="advisor-hint">{tr(
-      `当前预算：${calls} 次或累计 ${tokens} tokens。已用量达到任一阈值即停，并非硬计费上限。`,
-      `Current budget: ${calls} calls or ${tokens} total tokens. Stops once usage reaches either threshold, not a hard billing cap.`,
+      `提醒阈值：${calls} 次或累计 ${tokens} tokens。超额后仍会调用顾问完成当前任务，可能产生额外费用。`,
+      `Reminder: ${calls} calls or ${tokens} total tokens. Reviews continue beyond these thresholds to finish the task and may cost extra.`,
     )}</p>
     <p className="advisor-hint">{tr(
-      '预算耗尽或顾问不可用时，暂停指导和新操作。请调整设置或关闭顾问后重试。',
-      'If the budget runs out or the advisor is unavailable, guidance and new actions pause. Adjust settings or turn off the advisor, then retry.',
+      '顾问超时后可在原对话重试。无法核验时会标明原因，未经批准的写入不会执行。',
+      'Retry in the same chat after a timeout. Unverified results are labeled; writes still require approval.',
     )}</p>
   </div>
 }
