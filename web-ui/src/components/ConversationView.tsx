@@ -92,6 +92,9 @@ interface ConversationViewProps {
   onCaptureError: (message: string) => void
   modelPicker: ComposerModelPickerProps
   advisor?: import('../api/advisor').AdvisorSettings
+  advisorSessionFile?: string
+  advisorOverridden?: boolean
+  onAdvisorOverride?: (enabled: boolean) => Promise<void>
   projects?: { path: string; name: string }[]
   onAdvisorChange?: (patch: Partial<import('../api/advisor').AdvisorSettings>) => Promise<void>
   contextRing?: ContextRingProps
@@ -483,7 +486,7 @@ export function ConversationView(props: ConversationViewProps) {
 
   const timeline = useMemo(() => conversationTimeline(props.messages), [props.messages])
   const activeTurn = props.streaming ? timeline.filter(item => item.kind === 'turn').at(-1)?.id : undefined
-  const planTurn = timeline.filter((item): item is ChatTurn => item.kind === 'turn' && !!item.plan).at(-1)
+  const planTurn = timeline.filter((item): item is ChatTurn => item.kind === 'turn' && !!(item.plan || item.guided)).at(-1)
   const planBusy = planTurn !== undefined && planTurn.id === activeTurn
   const unfinished = timeline.at(-1) === planTurn ? (planTurn?.plan?.filter(step => !planStepDone(step)) ?? []) : []
   const planHint = unfinished.length > 0 && (planTurn?.suggestBlueprint ?? unfinished.length >= 3)
@@ -725,13 +728,14 @@ export function ConversationView(props: ConversationViewProps) {
                 if (item.kind === 'notice') return <div key={item.id} data-turn-key={item.id}
                   className={`${item.text.startsWith('顾问 · ') ? 'chat-notice advisor-notice' : 'chat-notice dsw-muted'}${matched ? ' pix-find-match' : ''}`}>{item.text}</div>
                 const busy = item.id === activeTurn
+                const replySummary = !item.plan && !item.guided && !item.advisorUsage?.length && item.steps.length === 0
                 return <article key={item.id} data-turn-key={item.id} className={matched ? 'chat-turn pix-find-match' : 'chat-turn'} id={item.user ? turnAnchorId(item.id) : undefined}>
                   {item.user && userBubble(item.user)}
                   {item.steers?.map(userBubble)}
-                  {(item.hasAssistant || busy || item.changeIds.length > 0) && <div className="msg-assistant">
+                  {(item.hasAssistant || busy || item.changeIds.length > 0 || !!item.advisorUsage?.length) && <div className="msg-assistant">
                     <WorkSteps turn={item} busy={busy} finishing={busy && props.finishing} follow={follow.current} expandByDefault={props.preferences.thinking_expanded} onOpenSubagent={props.onOpenSubagent}/>
                     {item.reply && <ReplyBody text={item.reply} project={props.project} busy={busy} endedAt={item.endedAt}
-                      summaryTurn={!item.plan && item.steps.length === 0 ? item : undefined} totalTokens={!item.plan && item.steps.length === 0 ? item.usage?.total : undefined}
+                      summaryTurn={replySummary ? item : undefined} totalTokens={replySummary ? item.usage?.total : undefined}
                       onFork={!minimal && item.replyCheckpoint && props.onForkFrom ? () => props.onForkFrom?.(item.replyCheckpoint!) : undefined} onToast={props.onToast}/>}
                     {item.changeIds.length > 0 && <TurnChangesCard changeIds={item.changeIds} sessionBusy={props.streaming} onToast={props.onToast}/>}
                     {!busy && item.error !== undefined && (isCancelledError(item.error)
@@ -791,7 +795,7 @@ export function ConversationView(props: ConversationViewProps) {
             : tr('这项任务有多个步骤，先生成蓝图？', 'Multiple steps — draft a Blueprint?')}</button>
           <button className="dsw-icon-btn" type="button" aria-label={tr('本次对话不再提示', 'Dismiss for this chat')} onClick={() => setHideHint(true)}><X size={12}/></button>
         </div>}
-        {planTurn?.plan && (planBusy || planTurn.plan.some(step => !planStepDone(step))) &&
+        {planTurn?.plan && (planBusy || !planTurn.guided && planTurn.plan.some(step => !planStepDone(step))) &&
           <TaskPlanChecklist key={`${props.conversationKey}:${planTurn.id}`} plan={planTurn.plan} sticky busy={planBusy} />}
         <div ref={composerCardRef} className={draggingFiles ? 'composer-card composer-drop-target' : 'composer-card'}>
           {petMenu && <PixDialog title={tr('选择桌宠', 'Select a pet')} onClose={() => setPetMenu(undefined)}>
@@ -952,8 +956,11 @@ export function ConversationView(props: ConversationViewProps) {
                 </button>
               )
             })()}
-            {!minimal && props.advisor && props.onAdvisorChange && <AdvisorMenu
+            {!minimal && props.advisor && props.onAdvisorChange && props.onAdvisorOverride && <AdvisorMenu
               settings={props.advisor}
+              sessionFile={props.advisorSessionFile || ''}
+              overridden={props.advisorOverridden ?? false}
+              onOverride={props.onAdvisorOverride}
               models={props.modelPicker.models}
               currentModel={props.modelPicker.currentModel}
               projects={props.projects || []}

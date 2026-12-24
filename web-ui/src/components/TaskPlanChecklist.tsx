@@ -32,12 +32,12 @@ export function TaskPlanChecklist({ plan, sticky = false, busy = false }: {
       {outstanding && <span className="pix-task-plan-current">{tr('未完成', 'Incomplete')}</span>}
     </button>
     {open && <ol className="pix-task-plan-steps">
-      {plan.map(({ title, status }, index) => {
+      {plan.map(({ id, title, status }, index) => {
         const Icon = icons[status]
         const label = status === 'in_progress' && !busy ? tr('上次进行到此', 'Last in progress') : statusLabel(status)
         return <li key={index} data-status={status}>
           <Icon size={14} aria-hidden="true" />
-          <span>{title}</span><small>{label}</small>
+          <span>{id && `${id} · `}{title}</span><small>{label}</small>
         </li>
       })}
     </ol>}

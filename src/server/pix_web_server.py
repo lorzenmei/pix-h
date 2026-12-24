@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -152,6 +153,7 @@ class AsyncPiSession:
         self._thinking_level: str = ""
         self._phase_model: tuple[str, str, str] = ("", "", "")
         self._run_had_user = False
+        self._guided_status = ''
         self._partial_blocks: dict[tuple[str, int], list[str]] = {}
         self._partial_chars = 0
         self._run_started_at: int | None = None
@@ -610,6 +612,11 @@ class AsyncPiSession:
         result = self._turn.finish(native=native)
         if result is None:
             return  # Late or duplicate terminal record.
+        guided, self._guided_status = self._guided_status, ''
+        # An unapproved run must not become a successful scheduler receipt or
+        # start a fresh budget via the empty-reply recovery mechanism.
+        if guided and guided != 'approved' and result.status not in ('error', 'aborted'):
+            result = replace(result, status='error', error='智能指挥未通过验收，请核对顾问记录。')
         self.last_completion = result
         self.running = False
         self._clear_partial()
@@ -624,7 +631,7 @@ class AsyncPiSession:
         await self.send_cmd({"type": "get_state"})
         await self._emit({"type": "pi_event", "event": rec})
         await self._emit_agent_settled(rec, result)
-        if native and self._guards_enabled and not self._user_aborting(result):
+        if native and not guided and self._guards_enabled and not self._user_aborting(result):
             await self._maybe_auto_continue(result)
 
     async def _emit_agent_settled(self, rec: dict, result: TurnResult) -> None:
@@ -752,6 +759,15 @@ class AsyncPiSession:
             return  # private extension telemetry is not a chat notice
         if etype == "agent_settled":
             await self._settle(rec, native=True)
+            return
+        # A rejected guided draft is replaced before message_end. Do not relay
+        # provisional deltas or retain them in reconnect snapshots.
+        if etype == 'entry_appended':
+            entry = rec.get('entry') or {}
+            if (isinstance(entry, dict) and entry.get('customType') == 'pix-advisor'
+                    and isinstance(entry.get('data'), dict) and isinstance(entry['data'].get('guided'), dict)):
+                self._guided_status = entry['data']['guided'].get('status') or 'pending'
+        if etype == 'message_update' and self._guided_status:
             return
         new_run = etype == "agent_start" and not self._turn.run_id
         self._turn.observe(rec)

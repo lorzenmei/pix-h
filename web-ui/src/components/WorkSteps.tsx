@@ -5,6 +5,7 @@ import { formatToolCallBytes } from '../api/live'
 import { formatElapsed, formatTokens, turnElapsed, turnModelLabel, type ChatTurn } from '../api/turns'
 import { tr } from '../i18n'
 import { QUOTES } from '../kernel/quotes'
+import { AdvisorMetrics } from './AdvisorMetrics'
 import { StepCard } from './StepCard'
 import { TaskPlanChecklist } from './TaskPlanChecklist'
 import { isAdvisorAdoptedPart, isAdvisorAdvicePart, isAdvisorCheckpointTool } from './advisorStep'
@@ -123,7 +124,8 @@ export function WorkSteps({ turn, busy, finishing = false, follow, expandByDefau
     const timer = setInterval(() => clock(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [busy])
-  if (!busy && !steps.length && !turn.plan) return null
+  const showMetrics = !!(turn.guided || advisorUsage?.length)
+  if (!busy && !steps.length && !turn.plan && !showMetrics) return null
 
   const thoughts = steps.filter(s => s.part.kind === 'thinking').length
   const tools = steps.filter(s => s.part.kind === 'tool').length
@@ -138,8 +140,8 @@ export function WorkSteps({ turn, busy, finishing = false, follow, expandByDefau
   if (thoughts) summary.push(tr('{n} 段思考').replace('{n}', String(thoughts)).replace(' ', '\u00A0'))
   if (tools) summary.push(tr('{n} 次工具').replace('{n}', String(tools)).replace(' ', '\u00A0'))
   if (elapsed) summary.push(elapsed.replace(' ', '\u00A0'))
-  if (!busy && usage && usage.total > 0) summary.push(`⇅ ${formatTokens(usage.total).replace(' ', '\u00A0')}`)
-  const usageTip = !busy && usage && usage.total > 0
+  if (!showMetrics && !busy && usage && usage.total > 0) summary.push(`⇅ ${formatTokens(usage.total).replace(' ', '\u00A0')}`)
+  const usageTip = !showMetrics && !busy && usage && usage.total > 0
     ? [
         `${tr('总消耗', 'Total')}: ${Math.round(usage.total).toLocaleString()} tok`,
         usage.input > 0 ? `${tr('输入', 'In')}: ${formatTokens(usage.input)}` : '',
@@ -156,8 +158,6 @@ export function WorkSteps({ turn, busy, finishing = false, follow, expandByDefau
   const modelTitle = modelLabel
     ? tr('本轮由该模型完成', 'Completed by this model') + `: ${modelLabel}${modelTier ? ` (${modelTier})` : ''}`
     : undefined
-  const advisorUsageText = (advisorUsage || []).map(item =>
-    `${item.model || tr('未知模型', 'Unknown model')} · ${formatTokens(item.tokens).replace(' ', '\u00A0')}`).join(' · ')
   const currentQuote = QUOTES[(quote.current + Math.floor((secs ?? 0) / 20)) % QUOTES.length]
 
   return <section className="turn-work">
@@ -168,10 +168,6 @@ export function WorkSteps({ turn, busy, finishing = false, follow, expandByDefau
       <span className="work-summary-main">
       <span className="work-summary-text">
         <span>{summary.join(' · ')}</span>
-        {!!advisorUsageText && <span className="work-advisor-usage"
-          title={`${tr('顾问模型消耗', 'Advisor model usage')}: ${advisorUsageText}`}>
-          {` · ${tr('顾问：', 'Advisor: ')}${advisorUsageText}`}
-        </span>}
         {advisorSteps > 0 && <span className="work-advisor-count">{` · ${tr('顾问介入 {n} 次', 'Advisor {n}').replace('{n}', String(advisorSteps)).replace(' ', '\u00A0')}`}</span>}
         {checkpointSteps > 0 && <span className="work-checkpoint-count">{` · ${tr('顾问核验 {n} 次', 'Verified {n}').replace('{n}', String(checkpointSteps)).replace(' ', '\u00A0')}`}</span>}
       {adoptedSteps > 0 && <span className="work-adopted-count">{` · ${tr('已采纳 {n} 次', 'Adopted {n}').replace('{n}', String(adoptedSteps)).replace(' ', '\u00A0')}`}</span>}
@@ -182,6 +178,7 @@ export function WorkSteps({ turn, busy, finishing = false, follow, expandByDefau
       </span>
       </span>
     </button>
+    {showMetrics && <AdvisorMetrics turn={turn} open={open} />}
     {open && !!steps.length && <div className="work-trace">
       {hidden > 0 && <button type="button" className="work-more" onClick={() => setVisible(n => n + STEP_PAGE)}>
         ↑ {tr('显示更早步骤')} ({hidden})

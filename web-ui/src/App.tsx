@@ -25,7 +25,7 @@ import { assistantError, assistantParts, isIntermediate, normalizeHistoryMessage
 import { announceLiveUser, liveMessages } from './api/live'
 import { fetchHistoryPage, mergeHistoryTail, nextHistoryCursor, prependHistoryPage } from './api/history'
 import { useComposerPreferences } from './api/composerPreferences'
-import { DEFAULT_ADVISOR_SETTINGS, fetchAdvisorSettings, saveAdvisorSettings, type AdvisorSettings } from './api/advisor'
+import { type AdvisorSnapshot, fetchAdvisorSettings, saveAdvisorSettings, type AdvisorSettings } from './api/advisor'
 import type { PickerModel } from './components/ComposerModelPicker'
 import { globalSlots, Slot } from './kernel/slots'
 import { DshMainPanel, useDshNavigation, type DshPanel } from './kernel/dshLayout'
@@ -208,7 +208,7 @@ function Workspace() {
   useEffect(()=>window.pixDesktop?.setUnreadCount?.(unreadCount),[unreadCount])
   const [plugins, setPlugins] = useState<PluginManifest[]>([])
   const [models, setModels] = useState<PickerModel[]>([])
-  const [advisor, setAdvisor] = useState<AdvisorSettings>(DEFAULT_ADVISOR_SETTINGS)
+  const [advisorState, setAdvisor] = useState<(AdvisorSnapshot & { file: string; view: number }) | null>(null)
   const composerPrefs = useComposerPreferences()
   const [pickerRequest, setPickerRequest] = useState(0)
   const [boost, setBoost] = useState({ enabled: false, supported: false })
@@ -325,24 +325,56 @@ function Workspace() {
     toastTimer.current = window.setTimeout(() => setToastMsg(''), 3600)
   }, [])
 
+  const advisor = advisorState?.file === activeSessionFile && advisorState.view === conversationKey ? advisorState : null
+  const advisorRequest = useRef(0)
+  const advisorWrite = useRef<Promise<AdvisorSnapshot> | null>(null)
+  const [advisorRefresh, setAdvisorRefresh] = useState(0)
+  // New chats can have a path before Pi has created the file. Recheck after
+  // the first response, without refetching on every turn of an existing chat.
+  const checkNewSession = !!activeSessionFile && !advisor?.sessionAvailable && !streaming && messages.length > 0
   useEffect(() => {
+    const request = ++advisorRequest.current
     let alive = true
-    fetchAdvisorSettings().then(value => { if (alive) setAdvisor(value) }).catch(() => {})
+    const current = () => alive && request === advisorRequest.current && conversationKey === switching.current &&
+      activeSessionFile === activeSessionFileRef.current
+    // A save from the previous chat can also affect this chat's global defaults.
+    void (async () => {
+      await advisorWrite.current?.catch(() => {})
+      if (!current()) return
+      const snapshot = await fetchAdvisorSettings(activeSessionFile)
+      if (current()) setAdvisor({ ...snapshot, file: activeSessionFile, view: conversationKey })
+    })().catch(() => { if (current()) setAdvisor(null) })
     return () => { alive = false }
-  }, [])
+  }, [activeSessionFile, conversationKey, connected, checkNewSession, advisorRefresh])
 
-  const changeAdvisor = useCallback(async (patch: Partial<AdvisorSettings>) => {
-    const next = await saveAdvisorSettings(patch)
-    setAdvisor(next)
-    if ('mode' in patch) {
-      const label = next.mode === 'periodic'
-        ? tr('顾问模式：定期审阅', 'Advisor: periodic review')
-        : next.mode === 'on_demand'
-          ? tr('顾问模式：按需咨询', 'Advisor: on demand')
-          : tr('顾问模式已关闭', 'Advisor disabled')
-      showToast(label)
+  const changeAdvisor = useCallback(async (patch: Partial<AdvisorSettings>, override?: boolean) => {
+    const current = () => conversationKey === switching.current && activeSessionFile === activeSessionFileRef.current
+    if (!advisor || !current() || advisorWrite.current || (override !== undefined && !advisor.sessionAvailable)) {
+      throw new Error(tr('顾问配置正在更新，请重试。', 'Advisor settings are updating. Please retry.'))
     }
-  }, [showToast])
+    const request = ++advisorRequest.current
+    const write = saveAdvisorSettings(patch, advisor.sessionAvailable ? activeSessionFile : '', advisor.overridden, override)
+    advisorWrite.current = write
+    try {
+      const snapshot = await write
+      if (!current() || request !== advisorRequest.current) return
+      setAdvisor({ ...snapshot, file: activeSessionFile, view: conversationKey })
+      if ('mode' in patch) {
+        const labels = {
+          periodic: tr('顾问模式：定期审阅', 'Advisor: periodic review'),
+          on_demand: tr('顾问模式：按需咨询', 'Advisor: on demand'),
+          guided: tr('顾问模式：智能指挥', 'Advisor: guided'),
+          off: tr('顾问模式已关闭', 'Advisor disabled'),
+        }
+        showToast(labels[snapshot.settings.mode])
+      }
+    } catch (error) {
+      if (current()) setAdvisorRefresh(count => count + 1)
+      throw error
+    } finally {
+      advisorWrite.current = null
+    }
+  }, [activeSessionFile, conversationKey, advisor, showToast])
 
   const openRightTab = useCallback((keyOrPrefix: string) => {
     const tabs = globalSlots.entries('sidebar.right.tab')
@@ -1158,7 +1190,7 @@ function Workspace() {
               if (msgCtx > 0) setStats(prev => ({ ...prev, ctxTokens: msgCtx }))
             }
             const parts = assistantParts(content)
-            if (stopReason !== 'aborted' && assistantError(rec.message) === undefined && !isIntermediate(stopReason, parts) &&
+            if (!rec.message.pixGuidedInterim && stopReason !== 'aborted' && assistantError(rec.message) === undefined && !isIntermediate(stopReason, parts) &&
               parts.some(part => part.kind === 'text' && part.text.trim())) setFinishing(true)
           }
           setMessages(prev => view === switching.current ? liveMessages(prev, rec) : prev)
@@ -2051,7 +2083,10 @@ function Workspace() {
             canCompact,
             onCompact: requestCompaction,
           }}
-          advisor={advisor}
+          advisor={advisor?.settings}
+          advisorSessionFile={advisor?.sessionAvailable ? activeSessionFile : ''}
+          advisorOverridden={advisor?.overridden ?? false}
+          onAdvisorOverride={(enabled: boolean) => changeAdvisor({}, enabled)}
           projects={projects}
           onAdvisorChange={changeAdvisor}
           skillsMode={normalizeSkillsMode(skillsMode)}

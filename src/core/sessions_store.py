@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import hashlib
+import math
 from collections import OrderedDict
 from collections.abc import Callable
 from concurrent.futures import Future
@@ -814,7 +815,8 @@ def _is_forkable_message(message: object) -> bool:
 
 def is_terminal_assistant_message(message: dict) -> bool:
     """没有文字的回复也能结束回合；仍有工具调用的消息除外。"""
-    return (message.get("role") == "assistant" and message.get("stopReason") in ("stop", "error", "aborted")
+    return (message.get("role") == "assistant" and not message.get("pixGuidedInterim")
+            and message.get("stopReason") in ("stop", "error", "aborted")
             and not _assistant_has_pending_tools(message))
 
 
@@ -1210,17 +1212,23 @@ def _project_journal_messages(
                     if cid:
                         messages.append({"role": "pix_turn_changes", "change_id": str(cid)})
         elif etype == "custom" and ent.get("customType") == "pix-advisor-usage":
-            data = ent.get("data") or {}
+            data = ent.get("data") if isinstance(ent.get("data"), dict) else {}
             try:
                 tokens = int(data.get("tokens") or 0)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 tokens = 0
             if tokens > 0:
+                details = {}
+                for field in ("input", "output", "cacheRead", "cacheWrite", "cost"):
+                    value = data.get(field)
+                    if type(value) in (int, float) and 0 <= value <= 2**53 - 1 and math.isfinite(value):
+                        details[field] = value
                 messages.append({
                     "role": "advisor_usage",
                     "tokens": tokens,
                     "model": str(data.get("model") or ""),
                     "timestamp": ent.get("timestamp"),
+                    **details,
                 })
         elif etype == "custom" and ent.get("customType") == "pix-advisor-adopted":
             data = ent.get("data") or {}
@@ -1239,20 +1247,19 @@ def _project_journal_messages(
                     }],
                 })
         elif etype == "custom" and ent.get("customType") == "pix-advisor":
-            data = ent.get("data") or {}
+            data = ent.get("data") if isinstance(ent.get("data"), dict) else {}
             text = str(data.get("text") or "").strip()
-            if text and data.get("quiet") is not True:
-                model = str(data.get("model") or "").strip()
-                kind = str(data.get("kind") or "")
-                prefix = ("顾问介入 · 任务总览" if kind == "initial"
-                          else "顾问介入 · 任务规划" if kind == "periodic_initial"
-                          else "顾问介入")
+            guided = data.get("guided")
+            quiet = data.get("quiet") is True
+            # Quiet reviews omit the advice card, but may still advance the shared plan.
+            if (text and not quiet) or isinstance(guided, dict):
                 messages.append({
                     "role": "advisor_intervention",
-                    "text": text,
-                    "kind": kind,
-                    "model": model,
+                    "text": "" if quiet else text,
+                    "kind": str(data.get("kind") or ""),
+                    "model": str(data.get("model") or "").strip(),
                     "timestamp": ent.get("timestamp"),
+                    **({"guided": guided} if isinstance(guided, dict) else {}),
                 })
         elif etype == "compaction":
             summary = str(ent.get("summary") or "Context compacted.").strip()
@@ -1835,7 +1842,7 @@ def move_session_to_project(file_path: str, target_project_path: str) -> str | N
     # 同步迁移 config.json 中的关联元数据 (session_names, pinned_sessions, archived_sessions, unread_sessions)
     cfg = config_store.load_pix_config()
     changed_cfg = False
-    for name_key in ("session_names", "session_auto_titles"):
+    for name_key in ("session_names", "session_auto_titles", "advisorSessions"):
         s_names = cfg.get(name_key)
         if isinstance(s_names, dict):
             matched_val = None
@@ -1844,7 +1851,8 @@ def move_session_to_project(file_path: str, target_project_path: str) -> str | N
                     matched_val = s_names.pop(k)
                     changed_cfg = True
             if matched_val:
-                s_names[new_str] = matched_val
+                key = os.path.normcase(os.path.abspath(new_str)) if name_key == 'advisorSessions' else new_str
+                s_names[key] = matched_val
 
     for list_key in ("pinned_sessions", "favorite_sessions", "archived_sessions", "unread_sessions"):
         lst = cfg.get(list_key)

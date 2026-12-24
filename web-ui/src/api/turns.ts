@@ -1,5 +1,5 @@
-import type { AssistantPart, ChatMessage, LiveActivity, TextMessage, TokenUsageSummary } from './chat'
-import { taskPlanDetailsFromTool, type PlanStep } from './taskPlan'
+import type { AdvisorUsage, AssistantPart, ChatMessage, LiveActivity, TextMessage, TokenUsageSummary } from './chat'
+import { taskPlanDetailsFromTool, type GuidedPlan, type PlanStep } from './taskPlan'
 
 export interface WorkStep {
   id: string
@@ -30,7 +30,15 @@ export interface ChatTurn {
   provider?: string
   model?: string
   thinkingLevel?: string
-  advisorUsage?: { model: string; tokens: number }[]
+  advisorUsage?: AdvisorUsage[]
+  guided?: GuidedPlan
+}
+
+// Keep the known subtotal when only some calls report prices. Never infer free calls.
+function combineCost(a: Partial<TokenUsageSummary>, b: Partial<TokenUsageSummary>) {
+  if (a.cost === undefined && b.cost === undefined) return {}
+  const partial = a.partialCost || b.partialCost || a.cost === undefined || b.cost === undefined
+  return { cost: (a.cost ?? 0) + (b.cost ?? 0), ...(partial ? { partialCost: true } : {}) }
 }
 
 /** Format token count identically to native Pix `_fmt_tokens`: tok / K / M / B. */
@@ -78,6 +86,13 @@ export function conversationTimeline(messages: ChatMessage[]): TimelineItem[] {
       turn.hasAssistant = true
       turn.startedAt ??= m.at
       if (m.at !== undefined) turn.endedAt = Math.max(m.at, turn.endedAt ?? 0)
+      if (m.guided) {
+        // Each event is a complete snapshot, not an additional plan or billable usage.
+        turn.guided = m.guided
+        turn.plan = m.guided.steps.length ? m.guided.steps : undefined
+        turn.suggestBlueprint = false
+      }
+      if (!m.text) continue
       const kindLabel = m.kind === 'initial' ? '顾问介入 · 任务总览'
         : m.kind === 'periodic_initial' ? '顾问介入 · 任务规划' : '顾问介入'
       turn.steps.push({
@@ -93,12 +108,23 @@ export function conversationTimeline(messages: ChatMessage[]): TimelineItem[] {
         turn = { kind: 'turn', id: m.id, steps: [], reply: '', changeIds: [], startedAt: m.at, hasAssistant: false }
         timeline.push(turn)
       }
-      const usage = turn.advisorUsage ? [...turn.advisorUsage] : []
+      const usage = turn.advisorUsage ??= []
       const model = m.model || ''
       const existing = usage.find(item => item.model === model)
-      if (existing) existing.tokens += m.tokens
-      else usage.push({ model, tokens: m.tokens })
-      turn.advisorUsage = usage
+      if (!existing) {
+        const item: AdvisorUsage = { model, tokens: m.tokens }
+        for (const key of ['input', 'output', 'cacheRead', 'cacheWrite', 'cost'] as const) {
+          if (m[key] !== undefined) item[key] = m[key]
+        }
+        usage.push(item)
+      } else {
+        existing.tokens += m.tokens
+        Object.assign(existing, combineCost(existing, m))
+        for (const key of ['input', 'output', 'cacheRead', 'cacheWrite'] as const) {
+          if (existing[key] !== undefined && m[key] !== undefined) existing[key] += m[key]
+          else delete existing[key]
+        }
+      }
       continue
     }
     if (m.role === 'user' && m.steering && turn?.user) {
@@ -140,7 +166,7 @@ export function conversationTimeline(messages: ChatMessage[]): TimelineItem[] {
             output: turn.usage.output + m.usage.output,
             cacheRead: turn.usage.cacheRead + m.usage.cacheRead,
             cacheWrite: turn.usage.cacheWrite + m.usage.cacheWrite,
-            cost: turn.usage.cost + m.usage.cost,
+            ...combineCost(turn.usage, m.usage),
           }
         : { ...m.usage }
     }
@@ -158,6 +184,7 @@ export function conversationTimeline(messages: ChatMessage[]): TimelineItem[] {
     for (const part of m.parts) {
       if (part.kind === 'tool') {
         const plan = taskPlanDetailsFromTool(part)
+        if (plan && turn.guided) continue
         if (plan) { turn.plan = plan.steps; turn.suggestBlueprint = plan.suggestBlueprint; continue }
       }
       if (part.kind !== 'tool' && !part.text.trim() && !part.title) continue

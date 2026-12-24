@@ -2697,12 +2697,12 @@ def pop_a2a_waiters(target_sf: str) -> list[dict]:
     return waiters
 
 
-ADVISOR_MODES = ("off", "on_demand", "periodic")
+ADVISOR_MODES = ("off", "on_demand", "periodic", "guided")
+ADVISOR_STRATEGIES = ("economy", "balanced", "strict")
+_ADVISOR_LIMITS = {"maxCalls": 50, "maxTokens": 1_000_000}
 
 
-def get_advisor_settings() -> dict:
-    """Advisor mode and model selection. The extension reads the same `advisor` key."""
-    raw = load_pix_config().get("advisor")
+def _normalize_advisor(raw: object) -> dict:
     raw = raw if isinstance(raw, dict) else {}
     mode = str(raw.get("mode") or "off").strip()
     if mode not in ADVISOR_MODES:
@@ -2713,7 +2713,7 @@ def get_advisor_settings() -> dict:
         provider = model = ""
     try:
         interval = int(raw.get("interval", 10))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         interval = 10
     scope = "selected" if raw.get("scope") == "selected" else "all"
     projects_raw = raw.get("projects")
@@ -2723,16 +2723,36 @@ def get_advisor_settings() -> dict:
             value = str(item or "").strip()[:500]
             if value and value not in projects:
                 projects.append(value)
+    strategy = raw.get("strategy")
     return {"mode": mode, "provider": provider, "model": model,
-            "interval": max(2, min(50, interval)), "scope": scope, "projects": projects}
+            "interval": max(2, min(50, interval)), "scope": scope, "projects": projects,
+            "strategy": strategy if strategy in ADVISOR_STRATEGIES else "balanced",
+            "allowCrossProvider": raw.get("allowCrossProvider") is True,
+            **{key: min(limit, raw[key]) if type(raw.get(key)) is int and raw[key] > 0 else 0
+               for key, limit in _ADVISOR_LIMITS.items()}}
 
 
-def set_advisor_settings(patch: dict) -> dict:
-    """Persist only known advisor fields; callers receive the sanitized snapshot."""
+def get_advisor_settings() -> dict:
+    return _normalize_advisor(load_pix_config().get("advisor"))
+
+
+def _patch_advisor(current: dict, patch: dict) -> dict:
     if not isinstance(patch, dict):
         raise ValueError("advisor settings must be an object")
-    current = get_advisor_settings()
     next_value = dict(current)
+    if "strategy" in patch:
+        if patch["strategy"] not in ADVISOR_STRATEGIES:
+            raise ValueError("invalid advisor strategy")
+        next_value["strategy"] = patch["strategy"]
+    if "allowCrossProvider" in patch:
+        if not isinstance(patch["allowCrossProvider"], bool):
+            raise ValueError("invalid advisor allowCrossProvider")
+        next_value["allowCrossProvider"] = patch["allowCrossProvider"]
+    for key, limit in _ADVISOR_LIMITS.items():
+        if key in patch:
+            if type(patch[key]) is not int or not 0 <= patch[key] <= limit:
+                raise ValueError(f"invalid advisor {key}")
+            next_value[key] = patch[key]
     if "mode" in patch:
         mode = str(patch.get("mode") or "").strip()
         if mode not in ADVISOR_MODES:
@@ -2749,7 +2769,7 @@ def set_advisor_settings(patch: dict) -> dict:
             raise ValueError("invalid advisor interval")
         try:
             interval = int(patch.get("interval"))
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, OverflowError) as exc:
             raise ValueError("invalid advisor interval") from exc
         if interval < 2 or interval > 50:
             raise ValueError("invalid advisor interval")
@@ -2769,10 +2789,92 @@ def set_advisor_settings(patch: dict) -> dict:
             if value and value not in cleaned:
                 cleaned.append(value)
         next_value["projects"] = cleaned
-    cfg = load_pix_config()
-    cfg["advisor"] = next_value
-    save_pix_config(cfg)
     return next_value
+
+
+def set_advisor_settings(patch: dict) -> dict:
+    def mutate(cfg: dict) -> None:
+        cfg["advisor"] = _patch_advisor(_normalize_advisor(cfg.get("advisor")), patch)
+
+    return _normalize_advisor(update_pix_config(mutate)["advisor"])
+
+
+class AdvisorScopeChanged(ValueError):
+    """A concurrent toggle changed the target layer of a pending edit."""
+
+
+def _advisor_session_key(file: str, *, allow_missing: bool = False) -> str:
+    # Match Node path.resolve (lexical, not realpath). Check containment both
+    # before touching the filesystem and after following links/junctions.
+    error = "invalid advisor session file"
+    if not isinstance(file, str) or "\0" in file or not Path(file).is_absolute():
+        raise ValueError(error)
+    path = Path(os.path.normpath(file))
+    if path.suffix.lower() != ".jsonl" or not path.is_relative_to(SESSIONS_DIR.absolute()):
+        raise ValueError(error)
+    try:
+        if not path.resolve().is_relative_to(SESSIONS_DIR.resolve()):
+            raise ValueError(error)
+        if not path.is_file():
+            # Pi can expose a newly allocated path before writing the first turn.
+            if allow_missing and not path.exists():
+                return ""
+            raise ValueError(error)
+        with path.open("rb") as stream:
+            header = json.loads(stream.readline(65536))
+        if (not isinstance(header, dict) or header.get("type") != "session" or
+                not isinstance(header.get("id"), str) or not header["id"].strip()):
+            raise ValueError(error)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise ValueError(error) from exc
+    return str(path).lower() if os.name == "nt" else str(path)
+
+
+def _advisor_snapshot(cfg: dict, key: str) -> dict:
+    sessions = cfg.get("advisorSessions")
+    local = sessions.get(key) if key and isinstance(sessions, dict) else None
+    overridden = isinstance(local, dict)
+    settings = _normalize_advisor(local if overridden else cfg.get("advisor"))
+    if overridden:
+        settings.update(scope="all", projects=[])
+    return dict(settings, overridden=overridden, sessionAvailable=bool(key))
+
+
+def advisor_snapshot(file: str | None = None) -> dict:
+    key = _advisor_session_key(file, allow_missing=True) if file is not None else ""
+    return _advisor_snapshot(load_pix_config(), key)
+
+
+def update_session_advisor(file: str, patch: dict, *, expected: bool, override: bool | None) -> dict:
+    if type(expected) is not bool or (override is not None and type(override) is not bool):
+        raise ValueError("invalid advisor override")
+    key = ""
+
+    def mutate(cfg: dict) -> None:
+        # Validate inside the same lock as purge cleanup, so a queued edit
+        # cannot resurrect an override after its journal has been deleted.
+        nonlocal key
+        key = _advisor_session_key(file)
+        sessions = cfg.get("advisorSessions")
+        if not isinstance(sessions, dict):
+            sessions = {}
+        local = sessions.get(key)
+        if isinstance(local, dict) != expected:
+            raise AdvisorScopeChanged("advisor scope changed; refresh and retry")
+        if override is False:
+            sessions.pop(key, None)
+            if not sessions:
+                cfg.pop("advisorSessions", None)
+            return
+        current = _normalize_advisor(local if expected else cfg.get("advisor"))
+        updated = _patch_advisor(current, patch)
+        if expected or override is True:
+            sessions[key] = dict(updated, scope="all", projects=[])
+            cfg["advisorSessions"] = sessions
+        else:
+            cfg["advisor"] = updated
+
+    return _advisor_snapshot(update_pix_config(mutate), key)
 
 
 def get_skills_mode() -> str:

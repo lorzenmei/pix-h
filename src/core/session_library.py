@@ -175,8 +175,8 @@ def _forget(chats, project):
         for field in {*_MARKS.values(), 'unread_sessions', 'superagent_sessions'}:
             if field in cfg:
                 cfg[field] = [p for p in cfg[field] if norm(p) not in keys]
-        for field in ('session_names', 'session_auto_titles', 'superagent_session_owners'):
-            if field in cfg:
+        for field in ('session_names', 'session_auto_titles', 'superagent_session_owners', 'advisorSessions'):
+            if isinstance(cfg.get(field), dict):
                 cfg[field] = {p: v for p, v in cfg[field].items() if norm(p) not in keys}
         if project:
             cfg['projects'] = [p for p in cfg['projects'] if p['path'] != project]

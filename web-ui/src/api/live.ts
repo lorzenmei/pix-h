@@ -1,4 +1,4 @@
-import { assistantError, assistantParts, contentText, extractChangeIds, extractUsage, isIntermediate, newTool, resultContent, timestamp,
+import { advisorUsageFrom, guidedMessage, assistantError, assistantParts, contentText, extractChangeIds, extractUsage, isIntermediate, newTool, resultContent, timestamp,
   type AssistantMessage, type AssistantPart, type ChatMessage, type LiveActivity, type TextMessage, type TextPart } from './chat'
 
 /** Port of native Pix `_extract_streaming_tool_name`: supports toolName, toolCall.name, and partial.content[idx].name. */
@@ -96,10 +96,10 @@ export function liveMessages(prev: ChatMessage[], rec: any, now = Date.now()): C
     if (journalId && prev.some(m => 'entryId' in m && m.entryId === journalId)) return prev
     if (entry?.customType === 'pix-advisor-usage') {
       const data = entry.data || {}
-      const tokens = Number(data.tokens)
-      if (!Number.isFinite(tokens) || tokens <= 0) return prev
+      const usage = advisorUsageFrom(data)
+      if (!usage) return prev
       const id = entry.id ? 'advisor-usage-' + String(entry.id) : crypto.randomUUID()
-      return [...prev, { id, entryId: journalId, role: 'advisor_usage', at: now, tokens, model: typeof data.model === 'string' ? data.model : '' }]
+      return [...prev, { id, entryId: journalId, role: 'advisor_usage', at: now, ...usage }]
     }
     if (entry?.customType === 'pix-advisor-adopted') {
       const data = entry.data || {}
@@ -119,10 +119,12 @@ export function liveMessages(prev: ChatMessage[], rec: any, now = Date.now()): C
     }
     if (entry?.customType === 'pix-advisor') {
       const data = entry.data || {}
+      const id = entry.id ? 'advisor-' + String(entry.id) : crypto.randomUUID()
+      const guided = guidedMessage(data, id, journalId, now)
+      if (guided) return [...prev, guided]
       if (data.quiet === true) return prev
       const text = typeof data.text === 'string' ? data.text.trim() : ''
       if (!text) return prev
-      const id = entry.id ? 'advisor-' + String(entry.id) : crypto.randomUUID()
       const prefix = data.kind === 'initial' ? '顾问介入 · 任务总览'
         : data.kind === 'periodic_initial' ? '顾问介入 · 任务规划' : '顾问介入'
       const part: TextPart = {
@@ -239,7 +241,7 @@ export function liveMessages(prev: ChatMessage[], rec: any, now = Date.now()): C
     const declared = assistantParts(rec.message.content)
     m.parts = finishParts(m.parts, declared)
     m.pendingError = assistantError(rec.message)
-    m.intermediate = m.pendingError !== undefined || isIntermediate(rec.message.stopReason, declared)
+    m.intermediate = rec.message.pixGuidedInterim === true || m.pendingError !== undefined || isIntermediate(rec.message.stopReason, declared)
     const usage = extractUsage(rec.message?.usage ?? rec.usage)
     if (usage) m.usage = usage
     m.ended = now

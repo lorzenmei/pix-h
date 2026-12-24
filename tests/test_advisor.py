@@ -22,8 +22,12 @@ setup_paths(ROOT)
 import config_store  # noqa: E402
 import pi_backend  # noqa: E402
 import sessions_store  # noqa: E402
+import session_library  # noqa: E402
 from advisor_routes import ROUTE, register_advisor_routes  # noqa: E402
 from pix_web_server import advisor_launch_env, advisor_project_key  # noqa: E402
+
+
+ADVISOR_DEFAULTS = {"strategy": "balanced", "maxCalls": 0, "maxTokens": 0, "allowCrossProvider": False}
 
 
 class AdvisorSettingsTests(unittest.TestCase):
@@ -39,19 +43,19 @@ class AdvisorSettingsTests(unittest.TestCase):
     def test_defaults_and_sanitization(self):
         self.assertEqual(config_store.get_advisor_settings(),
                          {"mode": "off", "provider": "", "model": "", "interval": 10,
-                          "scope": "all", "projects": []})
+                          "scope": "all", "projects": [], **ADVISOR_DEFAULTS})
         config_store.set_advisor_settings({
             "mode": "periodic", "provider": "openai", "model": "gpt-5", "interval": 30,
             "apiKey": "SECRET", "unrelated": True,
         })
         self.assertEqual(config_store.get_advisor_settings(),
                          {"mode": "periodic", "provider": "openai", "model": "gpt-5", "interval": 30,
-                          "scope": "all", "projects": []})
+                          "scope": "all", "projects": [], **ADVISOR_DEFAULTS})
         self.assertNotIn("SECRET", (Path(self.tmp) / "pix" / "config.json").read_text(encoding="utf-8"))
         config_store.set_advisor_settings({"mode": "on_demand", "provider": "", "model": ""})
         self.assertEqual(config_store.get_advisor_settings(),
                          {"mode": "on_demand", "provider": "", "model": "", "interval": 30,
-                          "scope": "all", "projects": []})
+                          "scope": "all", "projects": [], **ADVISOR_DEFAULTS})
         config_store.set_advisor_settings({"scope": "selected", "projects": ["__projectless__", "D:/repo", "D:/repo"]})
         self.assertEqual(config_store.get_advisor_settings()["projects"], ["__projectless__", "D:/repo"])
         with self.assertRaises(ValueError):
@@ -59,8 +63,47 @@ class AdvisorSettingsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             config_store.set_advisor_settings({"projects": ["ok", 3]})
 
+    def test_guided_budget_and_legacy_defaults(self):
+        config_store.save_pix_config({"advisor": {"mode": "periodic", "interval": 8}})
+        legacy = config_store.get_advisor_settings()
+        self.assertEqual(legacy["mode"], "periodic")
+        self.assertEqual({k: legacy[k] for k in ADVISOR_DEFAULTS}, ADVISOR_DEFAULTS)
+        patch_value = {"mode": "guided", "strategy": "strict", "maxCalls": 50,
+                       "maxTokens": 200_000, "allowCrossProvider": True}
+        self.assertEqual(config_store.set_advisor_settings(patch_value), {**legacy, **patch_value})
+        config_store.set_advisor_settings({"strategy": "economy", "maxCalls": 0, "maxTokens": 0})
+        self.assertEqual(config_store.get_advisor_settings()["strategy"], "economy")
+        for limit in (1, 1_000_000, 0):
+            self.assertEqual(config_store.set_advisor_settings({"maxTokens": limit})["maxTokens"], limit)
+        config_store.save_pix_config({"advisor": {"strategy": "other", "maxCalls": True,
+                                                  "maxTokens": -1, "allowCrossProvider": "yes"}})
+        loaded = config_store.get_advisor_settings()
+        self.assertEqual({k: loaded[k] for k in ADVISOR_DEFAULTS}, ADVISOR_DEFAULTS)
+
+    def test_only_permanent_purge_forgets_the_original_override(self):
+        root = Path(self.tmp) / "sessions"
+        self.enterContext(patch.object(config_store, "SESSIONS_DIR", root))
+        self.enterContext(patch.multiple(sessions_store, _MEM_CACHE={}, _META_CACHE_FILE=root / "cache.json"))
+        file = root / "Test" / "A.jsonl"
+        file.parent.mkdir(parents=True)
+        other = file.with_name("B.jsonl")
+        for path in (file, other):
+            header = {"type": "session", "id": path.stem, "cwd": self.tmp}
+            path.write_text(json.dumps(header) + "\n", encoding="utf-8")
+            config_store.update_session_advisor(str(path), {"mode": "guided"}, expected=False, override=True)
+        for action in ("trash", "restore", "trash", "purge"):
+            chat = next(c for c in session_library.scan().values() if c.original == file)
+            self.assertEqual(session_library.apply([chat], {"action": action})["files"], [str(file)])
+            sessions = config_store.load_pix_config()["advisorSessions"]
+            self.assertEqual(len(sessions), 1 if action == "purge" else 2)
+            self.assertTrue(config_store.advisor_snapshot(str(other))["overridden"])
+        with self.assertRaises(ValueError):
+            config_store.update_session_advisor(str(file), {}, expected=False, override=True)
+
     def test_invalid_values_are_rejected_without_saving(self):
-        for patch_value in ({"mode": "always"}, {"interval": 1}, {"interval": "x"}, {"provider": 3}):
+        for patch_value in ({"mode": "always"}, {"interval": 1}, {"interval": "x"}, {"provider": 3},
+                            {"strategy": "fast"}, {"maxCalls": True}, {"maxCalls": -1}, {"maxCalls": 51},
+                            {"maxTokens": 1.2}, {"maxTokens": -1}, {"maxTokens": 1_000_001}, {"allowCrossProvider": 1}):
             with self.subTest(patch=patch_value):
                 with self.assertRaises(ValueError):
                     config_store.set_advisor_settings(patch_value)
@@ -76,9 +119,71 @@ class AdvisorRoutesTests(unittest.IsolatedAsyncioTestCase):
             _PIX_CFG_CACHE=None,
         ))
         (base / "pix").mkdir()
+        self.enterContext(patch.object(config_store, "SESSIONS_DIR", base / "sessions"))
+        self.session_file = config_store.SESSIONS_DIR / "Test Repo" / "A.jsonl"
+        self.session_file.parent.mkdir(parents=True)
+        self.session_file.write_text('{"type":"session","id":"abc"}\n', encoding="utf-8")
         app = web.Application()
         register_advisor_routes(app)
         self.client = await self.enterAsyncContext(TestClient(TestServer(app)))
+
+    async def test_session_snapshot_is_private_independent_and_reversible(self):
+        file = self.session_file
+        other = file.with_name("B.jsonl")
+        other.write_bytes(file.read_bytes())
+        initial = {"mode": "guided", "scope": "selected", "projects": ["repo"],
+                   "strategy": "strict", "maxCalls": 4, "maxTokens": 23000}
+        defaults = config_store.set_advisor_settings(initial)
+        target = {"sessionFile": file.as_posix(), "expectedOverridden": False}
+        response = await self.client.post(ROUTE, json={**target, "override": True})
+        data = await response.json()
+        self.assertTrue(data["overridden"])
+        self.assertEqual((data["scope"], data["projects"]), ("all", []))
+        key = str(file).lower() if os.name == "nt" else str(file)
+        self.assertEqual(config_store.load_pix_config()["advisorSessions"],
+                         {key: dict(defaults, scope="all", projects=[])})
+        # The same stale UI must not silently change the other layer.
+        response = await self.client.post(ROUTE, json={**target, "mode": "off"})
+        self.assertEqual(response.status, 409)
+        target.update(sessionFile=str(file), expectedOverridden=True)
+        response = await self.client.post(ROUTE, json={**target, "strategy": "economy", "scope": "selected"})
+        self.assertEqual((await response.json())["scope"], "all")
+        self.assertEqual(config_store.get_advisor_settings(), defaults)
+        response = await self.client.post(ROUTE, json={"sessionFile": str(other), "expectedOverridden": False,
+                                                       "mode": "periodic", "maxCalls": 2})
+        self.assertEqual((await response.json())["mode"], "periodic")
+        for path, mode, calls in ((file, "guided", 4), (other, "periodic", 2)):
+            data = await (await self.client.get(ROUTE, params={"sessionFile": str(path)})).json()
+            self.assertEqual((data["mode"], data["maxCalls"]), (mode, calls))
+            self.assertEqual(data["strategy"], "economy" if path == file else "strict")
+            self.assertNotIn("advisorSessions", data)
+            self.assertNotIn(key, json.dumps(data))
+        response = await self.client.post(ROUTE, json={**target, "override": False})
+        data = await response.json()
+        self.assertFalse(data["overridden"])
+        self.assertEqual((data["mode"], data["scope"], data["projects"]), ("periodic", "selected", ["repo"]))
+        response = await self.client.post(ROUTE, json={**target, "mode": "off"})
+        self.assertEqual(response.status, 409)
+        self.assertEqual(config_store.get_advisor_settings()["mode"], "periodic")
+        self.assertNotIn("advisorSessions", config_store.load_pix_config())
+
+    async def test_invalid_overrides_do_not_write_any_layer(self):
+        outside = Path(self.tmp) / "outside.jsonl"
+        outside.write_bytes(self.session_file.read_bytes())
+        malformed = self.session_file.with_name("malformed.jsonl")
+        malformed.write_text('{"type":"message"}\n', encoding="utf-8")
+        missing = self.session_file.with_name("new.jsonl")
+        response = await self.client.get(ROUTE, params={"sessionFile": str(missing)})
+        self.assertFalse((await response.json())["sessionAvailable"])
+        for path in (None, "", 5, "relative.jsonl", str(outside), str(malformed), str(missing)):
+            with self.subTest(file=path):
+                response = await self.client.post(ROUTE, json={"sessionFile": path, "override": True,
+                                                              "mode": "guided", "expectedOverridden": False})
+                self.assertEqual(response.status, 400)
+        for body in ({"override": True}, {"sessionFile": str(self.session_file)},
+                     {"sessionFile": str(self.session_file), "expectedOverridden": False, "override": 1}):
+            self.assertEqual((await self.client.post(ROUTE, json=body)).status, 400)
+        self.assertFalse(config_store.PIX_CONFIG_FILE.exists())
 
     async def test_round_trip_and_validation(self):
         response = await self.client.get(ROUTE)

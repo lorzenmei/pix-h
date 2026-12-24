@@ -202,6 +202,30 @@ class SessionGuardTests(unittest.IsolatedAsyncioTestCase):
         # Make the watchdog loop fast and deterministic.
         self.enterContext(patch.object(server, "WATCH_INTERVAL_S", 0.01))
 
+    async def test_guided_drafts_are_not_streamed_or_recovered_as_success(self):
+        session = _FakeSession([])
+        session.online = True
+        emitted = []
+
+        async def receive(packet):
+            emitted.append(packet)
+
+        session.rebind_send(receive)
+        delta = {'type': 'message_update', 'assistantMessageEvent': {'type': 'text_delta', 'delta': 'unreviewed'}}
+        await session.feed({'type': 'agent_start'})
+        await session.feed({'type': 'entry_appended', 'entry': {
+            'customType': 'pix-advisor', 'data': {'guided': {'status': 'paused'}}}})
+        await session.feed(delta)
+        self.assertIsNone(session.partial_snapshot())
+        await session.feed({'type': 'agent_settled'})
+        self.assertNotIn('unreviewed', str(emitted))
+        self.assertEqual(session.last_completion.status, 'error')
+        self.assertFalse(session.of_type('prompt'))
+        await session.feed({'type': 'agent_start'})
+        await session.feed(delta)
+        self.assertIn('unreviewed', str(emitted), 'ordinary streaming resumes next run')
+        await session.stop()
+
     async def test_hung_tool_warns_then_aborts_once_without_resend(self):
         with patch.object(run_guards, "TOOL_TIMEOUT_FLOOR_S", 0.05), \
              patch.object(run_guards, "BASH_DEFAULT_TIMEOUT_S", 0.0), \

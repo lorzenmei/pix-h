@@ -1,3 +1,5 @@
+import { parseGuidedPlan, type GuidedPlan } from './taskPlan'
+
 /** The same ordered content is used for live Pi events and restored history. */
 export interface TextPart {
   kind: 'text' | 'thinking' | 'info'
@@ -26,7 +28,8 @@ export interface TokenUsageSummary {
   output: number
   cacheRead: number
   cacheWrite: number
-  cost: number
+  cost?: number
+  partialCost?: boolean
 }
 
 export interface LiveActivity {
@@ -81,8 +84,10 @@ export function extractUsage(raw: any): TokenUsageSummary | undefined {
   const explicitTotal = posNum(raw.totalTokens ?? raw.total_tokens ?? raw.total)
   const summed = input + output + cacheRead + cacheWrite
   const total = explicitTotal > 0 ? explicitTotal : summed
-  const cost = posNum(typeof raw.cost === 'object' ? raw.cost?.total : raw.cost)
-  if (total <= 0 && cost <= 0) return undefined
+  // Pi uses a zeroed cost breakdown even when a custom model has no price table.
+  const cost = typeof raw.cost === 'object' && raw.cost?.total === 0 ? undefined
+    : knownNumber(typeof raw.cost === 'object' ? raw.cost?.total : raw.cost)
+  if (total <= 0 && !cost) return undefined
   return { total, input, output, cacheRead, cacheWrite, cost }
 }
 
@@ -119,6 +124,8 @@ function advisoryPart(text: string, kind: unknown, model: unknown): AssistantPar
 }
 
 export interface AdvisorInterventionMessage {
+  entryId?: string
+  guided?: GuidedPlan
   id: string
   role: 'advisor_intervention'
   at?: number
@@ -127,13 +134,40 @@ export interface AdvisorInterventionMessage {
   model?: string
 }
 
-export interface AdvisorUsageMessage {
+export interface AdvisorUsage extends Partial<Omit<TokenUsageSummary, 'total'>> {
+  tokens: number
+  model: string
+}
+
+export interface AdvisorUsageMessage extends AdvisorUsage {
   id: string
   entryId?: string
   role: 'advisor_usage'
   at?: number
-  tokens: number
-  model: string
+}
+
+function knownNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
+}
+
+export function advisorUsageFrom(data: any): AdvisorUsage | undefined {
+  const tokens = Number(data.tokens)
+  if (!Number.isSafeInteger(tokens) || tokens <= 0) return
+  const usage: AdvisorUsage = { tokens, model: typeof data.model === 'string' ? data.model : '' }
+  for (const key of ['input', 'output', 'cacheRead', 'cacheWrite', 'cost'] as const) {
+    const n = knownNumber(data[key])
+    if (n !== undefined) usage[key] = n
+  }
+  return usage
+}
+
+// A guided snapshot must keep its own journal identity, even during a streaming response.
+export function guidedMessage(data: any, id: string, entryId?: string, at?: number): AdvisorInterventionMessage | undefined {
+  const guided = parseGuidedPlan(data.guided)
+  if (!guided) return
+  return { role: 'advisor_intervention', id, entryId, at, guided,
+    text: data.quiet === true ? '' : contentText(data.content ?? data.text).trim(),
+    model: typeof data.model === 'string' ? data.model : '', kind: data.kind }
 }
 
 export type ChatMessage = AssistantMessage | TextMessage | ChangeMessage | AdvisorUsageMessage | AdvisorInterventionMessage
@@ -281,7 +315,7 @@ export function normalizeHistoryMessages(raw: any[]): ChatMessage[] {
       const ended = entryAt !== undefined && (at === undefined || entryAt >= at) ? entryAt : (durationEnd ?? at)
       const message: AssistantMessage = { role: 'assistant', id, at, ended, parts, error, ...identity,
         durationKnown: durationEnd !== undefined || (entryAt !== undefined && (at === undefined || entryAt >= at)),
-        streaming: false, journalResponse, intermediate: error !== undefined || isIntermediate(m.stopReason, parts),
+        streaming: false, journalResponse, intermediate: m.pixGuidedInterim === true || error !== undefined || isIntermediate(m.stopReason, parts),
         usage: extractUsage(m.usage),
         ...(typeof m.provider === 'string' && m.provider ? { provider: m.provider } : {}),
         ...(typeof m.model === 'string' && m.model ? { model: m.model } : {}),
@@ -301,11 +335,12 @@ export function normalizeHistoryMessages(raw: any[]): ChatMessage[] {
       const text = contentText(m.content ?? m.text).trim()
       if (text) messages.push({ role: 'notice', id, at, text })
     } else if (m?.role === 'advisor_usage') {
-      const tokens = Number(m.tokens)
-      if (Number.isFinite(tokens) && tokens > 0) {
-        messages.push({ role: 'advisor_usage', id, entryId, at, tokens, model: typeof m.model === 'string' ? m.model : '' })
-      }
+      const usage = advisorUsageFrom(m)
+      if (usage) messages.push({ role: 'advisor_usage', id, entryId, at, ...usage })
     } else if (m?.role === 'advisor_intervention') {
+      const guided = guidedMessage(m, id, entryId, at)
+      if (guided) { messages.push(guided); return }
+      if (m.quiet === true) return
       const text = contentText(m.content ?? m.text).trim()
       if (text) messages.push({
         id, entryId, role: 'assistant', at, parts: [advisoryPart(text, m.kind, m.model)], streaming: false,

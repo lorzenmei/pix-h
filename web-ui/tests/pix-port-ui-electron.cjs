@@ -335,6 +335,45 @@ async function run() {
     await js(`(${repoCheckbox}).click()`)
     await until(() => Array.isArray(advisorPatch?.projects) && advisorPatch.projects.includes('C:/repo'), 'project added to advisor scope')
     assert.deepEqual(advisorPatch.projects, ['__projectless__', 'C:/repo'])
+    await until(() => js('!document.querySelector(".advisor-override").disabled'), 'advisor override ready')
+    const advisorClick = selector => js(`document.querySelector(${JSON.stringify(selector)}).click()`)
+    assert.equal(await js('document.querySelector(".advisor-consent input").checked'), false)
+    await advisorClick('.advisor-override')
+    await until(() => js('!document.querySelector(".advisor-scope")'), 'chat override hides project scope')
+    await advisorClick('.advisor-mode[data-mode=guided]')
+    await until(() => js(`${advisorBtn}.dataset.advisorMode === 'guided'`), 'guided enabled')
+    assert.match(await js('document.querySelector(".advisor-budget").textContent'), /8 次或累计 100000 tokens/)
+    const setLimit = (name, value) => js(`(() => {
+      const input = document.querySelector('.advisor-limits input[name=${name}]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '${value}');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`)
+    const budgetText = () => js('document.querySelector(".advisor-budget").textContent')
+    for (const [strategy, limit] of [['economy', '3 次或累计 15000 tokens'], ['strict', '15 次或累计 300000 tokens']]) {
+      await js(`(() => {
+        const select = document.querySelector('.advisor-budget select');
+        select.value = '${strategy}'; select.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`)
+      await until(async () => (await budgetText()).includes(limit), strategy)
+    }
+    await setLimit('maxCalls', 50)
+    await setLimit('maxTokens', 999)
+    assert.equal(await js('document.querySelector(".advisor-limits button").disabled'), true)
+    await setLimit('maxTokens', 1000)
+    await advisorClick('.advisor-limits button')
+    await until(async () => (await budgetText()).includes('50 次或累计 1000 tokens'), 'custom limits')
+    await setLimit('maxCalls', 0)
+    await setLimit('maxTokens', 0)
+    await advisorClick('.advisor-limits button')
+    await until(async () => (await budgetText()).includes('15 次或累计 300000 tokens'), 'reset limits')
+    await advisorClick('.advisor-consent input')
+    await until(() => js('document.querySelector(".advisor-consent input").checked'), 'explicit consent')
+    await advisorClick('.advisor-mode[data-mode=on_demand]')
+    await until(() => js(`${advisorBtn}.dataset.advisorMode === 'on_demand'`), 'on demand enabled')
+    assert.equal(await js('document.querySelector(".advisor-consent input").checked'), true)
+    await advisorClick('.advisor-override')
+    await until(() => js(`${advisorBtn}.dataset.advisorMode === 'periodic'`), 'restored global settings')
+    assert.equal(await js('document.querySelector(".advisor-consent input").checked'), false)
     await js(`document.querySelector('.advisor-pop').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
     await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
     await until(() => js('!document.querySelector(".advisor-pop")'), 'advisor menu closed with Escape')

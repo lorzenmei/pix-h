@@ -53,6 +53,7 @@ function Fixture() {
   const [steered, setSteered] = useState('')
   const [skillsMode, setSkillsMode] = useState<SkillsMode>('auto')
   const [skillsPanelOpened, setSkillsPanelOpened] = useState(0)
+  const [localAdvisor, setLocalAdvisor] = useState<AdvisorSettings | null>(null)
   const [advisor, setAdvisor] = useState<AdvisorSettings>(DEFAULT_ADVISOR_SETTINGS)
 
   return (
@@ -83,9 +84,13 @@ function Fixture() {
           onSelectModel: () => {},
           onSelectThinking: () => {},
         }}
-        advisor={advisor}
+        advisor={localAdvisor ?? advisor}
+        advisorSessionFile="C:/sessions/demo.jsonl"
+        advisorOverridden={!!localAdvisor}
+        onAdvisorOverride={async enabled => setLocalAdvisor(enabled ? { ...advisor, scope: 'all', projects: [] } : null)}
         projects={[{ path: 'C:/repo', name: 'Fixture repo' }]}
         onAdvisorChange={async patch => {
+          if (localAdvisor) { setLocalAdvisor({ ...localAdvisor, ...patch }); return }
           const res = await fetch('/api/advisor/settings', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
           })

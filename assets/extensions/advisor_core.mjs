@@ -1,7 +1,7 @@
 // Pure helpers for the read-only advisor extension. Kept separate so Node tests can
 // exercise model choice, transcript trimming, and response normalization without Pi.
 
-export const ADVISOR_MODES = ["off", "on_demand", "periodic"];
+export const ADVISOR_MODES = ["off", "on_demand", "periodic", "guided"];
 export const NO_CONCERNS = "NO_CONCERNS";
 
 const BAD_MODEL = /(embed|image|audio|tts|whisper|transcrib|realtime|moderation|rerank|guard|search-preview)/i;
@@ -27,7 +27,12 @@ export function normalizeAdvisorConfig(raw) {
   const projects = Array.isArray(value.projects)
     ? [...new Set(value.projects.filter(item => typeof item === "string").map(item => item.trim().slice(0, 500)).filter(Boolean))].slice(0, 500)
     : [];
-  return { mode, provider: provider && model ? provider : "", model: provider && model ? model : "", interval, scope, projects };
+  const result = { mode, provider: provider && model ? provider : "", model: provider && model ? model : "", interval, scope, projects };
+  if (['economy', 'balanced', 'strict'].includes(value.strategy)) result.strategy = value.strategy;
+  if (Number.isInteger(value.maxCalls) && value.maxCalls > 0) result.maxCalls = Math.min(50, value.maxCalls);
+  if (Number.isInteger(value.maxTokens) && value.maxTokens > 0) result.maxTokens = Math.min(1000000, value.maxTokens);
+  if (value.allowCrossProvider === true) result.allowCrossProvider = true;
+  return result;
 }
 
 export function advisorScopeAllows(config, project) {
@@ -52,7 +57,7 @@ export function pickAdvisorModel(models, current, config) {
     if (configured) return { model: configured, reason: "configured" };
     return { model: null, reason: "configured_model_unavailable" };
   }
-  const candidates = available.filter(m => !(m.provider === current?.provider && m.id === current?.id) &&
+  const candidates = available.filter(m => (config?.allowCrossProvider || m.provider === current?.provider) &&
     !(m.id === current?.id) && !BAD_MODEL.test(`${m.provider}/${m.id}`));
   if (!candidates.length) return { model: null, reason: "no_available_advisor" };
   const score = model => {
@@ -100,6 +105,9 @@ export function reviewInstruction(kind = "periodic", milestone = "") {
       : kind === "on_demand"
         ? "The main model requested advice at a key checkpoint (after reconnaissance, while stuck, before changing approach, or before delivery)."
         : "This is a mid-task inspection. Work is expected to be incomplete; only flag a material drift or risk, not normal unfinished work.";
+  if (['initial', 'periodic_initial', 'checkpoint'].includes(kind)) {
+    return `${timing}\nUse the user's language. Return only this requested format, at most 220 words.\n<transcript>\n`;
+  }
   return `${timing}
 
 Return exactly one of:

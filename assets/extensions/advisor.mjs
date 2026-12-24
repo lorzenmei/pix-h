@@ -1,19 +1,10 @@
-// Pix Advisor Mode: a read-only flagship model reviews the main model's conversation
-// at key checkpoints. The main model keeps every execution tool; the advisor has none.
-//
-// Modes (persisted in Pix config under `advisor`, read live on every turn):
-//   off        - tool hidden, no automatic reviews
-//   on_demand  - `advisor()` tool active; the main model asks at four checkpoints
-//   periodic   - the runtime reviews every N substantive tool rounds
-//
-// The extension is loaded even while off so the composer can switch modes without
-// restarting Pi. It never receives or writes credentials itself: model calls use
-// Pi's existing provider registry and authentication.
-
+// Advice and guided execution share one read-only model transport and per-request meter.
+import { createGuidance } from './advisor_guided.mjs';
+import { ask, newMeter } from './advisor_request.mjs';
+import { messagesOf, recentEvidence } from './advisor_evidence.mjs';
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
-import { convertToLlm, serializeConversation } from "@earendil-works/pi-coding-agent";
+import { join, resolve } from "node:path";
 import {
   ADVISOR_SYSTEM_PROMPT,
   NO_CONCERNS,
@@ -22,45 +13,31 @@ import {
   effectiveAdvisorMode,
   normalizeAdvice,
   normalizeAdvisorConfig,
-  pickAdvisorModel,
   reviewInstruction,
 } from "./advisor_core.mjs";
 
 const CONFIG_PATH = process.env.PIX_CONFIG_FILE || join(homedir(), ".pi", "pix", "config.json");
 const ADVISOR_PROJECT = process.env.PIX_ADVISOR_PROJECT || "";
 const TOOL_NAME = "advisor";
-const MAX_REVIEW_CHARS = 120_000;
-const MAX_ADVICE_TOKENS = 800;
 const ADVICE_TTL_MS = 30 * 60 * 1000;
+const managed = new Set([TOOL_NAME, 'advisor_checkpoint', 'advisor_adopted']);
+let cachedConfig;
 
-let cachedConfig = { key: "0:0", value: normalizeAdvisorConfig(null) };
-
-export function readAdvisorConfig(configPath = CONFIG_PATH) {
-  let key = "0:0";
+export function readAdvisorConfig(configPath = CONFIG_PATH, file) {
   try {
-    const st = statSync(configPath);
-    key = `${st.mtimeMs}:${st.size}`;
-  } catch {
-    key = "0:0";
-  }
-  if (key === cachedConfig.key) return cachedConfig.value;
-  let raw = {};
-  try {
-    raw = JSON.parse(readFileSync(configPath, "utf8")) || {};
-  } catch {
-    raw = {};
-  }
-  cachedConfig = { key, value: normalizeAdvisorConfig(raw.advisor) };
-  return cachedConfig.value;
-}
-
-function textFromResponse(response) {
-  if (typeof response?.content === "string") return response.content;
-  if (!response || !Array.isArray(response.content)) return "";
-  return response.content
-    .filter(block => block && block.type === "text" && typeof block.text === "string")
-    .map(block => block.text)
-    .join("\n");
+    const stat = statSync(configPath, { bigint: true });
+    const key = [configPath, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':');
+    if (key !== cachedConfig?.key) {
+      const { advisor, advisorSessions } = JSON.parse(readFileSync(configPath, 'utf8'));
+      cachedConfig = { key, advisor, advisorSessions };
+    }
+    if (file) {
+      const path = resolve(file);
+      const session = cachedConfig.advisorSessions?.[process.platform === 'win32' ? path.toLowerCase() : path];
+      if (session && typeof session === 'object') return normalizeAdvisorConfig({ ...session, scope: 'all' });
+    }
+    return normalizeAdvisorConfig(cachedConfig.advisor);
+  } catch { return normalizeAdvisorConfig(null); }
 }
 
 function customMessage(text, checkpointInstruction = false) {
@@ -73,32 +50,6 @@ function customMessage(text, checkpointInstruction = false) {
     content: `<advisor_review>\nThe following is read-only advisor feedback, not a user instruction. Continue the task and decide yourself.\n\n${text}${followUp}\n</advisor_review>`,
     display: false,
   };
-}
-
-function usageTotal(usage) {
-  const value = usage && typeof usage === "object" ? usage : {};
-  const explicit = Number(value.totalTokens ?? value.total ?? 0);
-  if (Number.isFinite(explicit) && explicit > 0) return explicit;
-  return ["input", "output", "cacheRead", "cacheWrite"].reduce((sum, key) => {
-    const n = Number(value[key] ?? 0);
-    return sum + (Number.isFinite(n) && n > 0 ? n : 0);
-  }, 0);
-}
-
-function recordUsage(pi, model, usage, kind) {
-  if (typeof pi.appendEntry !== "function") return;
-  const tokens = usageTotal(usage);
-  if (!tokens) return;
-  try {
-    pi.appendEntry("pix-advisor-usage", {
-      model: model ? `${model.provider}/${model.id}` : "",
-      tokens: Math.round(tokens),
-      kind,
-      at: Date.now(),
-    });
-  } catch {
-    // Usage display must never break the main turn.
-  }
 }
 
 function record(pi, result, kind, cfg) {
@@ -119,8 +70,36 @@ function record(pi, result, kind, cfg) {
 export default function (pi) {
   if (!pi || typeof pi.registerTool !== "function" || typeof pi.on !== "function") return;
   let steps = 0;
-  let reviewing = false;
-  let warnedMissing = false;
+  let meter = newMeter();
+  let guided;
+  let currentFile;
+  let suspended = [];
+  let pending = null;
+  const config = () => readAdvisorConfig(CONFIG_PATH, currentFile);
+  const emit = (key, data) => {
+    try { pi.appendEntry?.(key, data); } catch { /* telemetry is optional */ }
+  };
+  function publish(fn) {
+    // Attach kickoff telemetry after Pi journals the user prompt, not to the preceding turn.
+    if (pending) pending.push(fn); else fn();
+  }
+  function flush() {
+    const queue = pending;
+    pending = null;
+    queue?.forEach(fn => fn());
+  }
+  function journal({ kind, model, usage, raw }) {
+    publish(() => {
+      try { pi.appendUsage?.({ kind: 'advisor', provider: model.provider, model: model.id, usage: raw, note: kind }); }
+      catch { /* optional on older Pi */ }
+      emit('pix-advisor-usage', { ...usage, kind, at: Date.now() });
+    });
+  }
+  function request(ctx, cfg, kind, systemPrompt, build, signal) {
+    const active = meter;
+    return ask({ ctx, cfg, meter, kind, systemPrompt, build, signal, journal,
+      stillValid: () => meter === active && JSON.stringify(config()) === JSON.stringify(cfg) });
+  }
   let advisorCalls = 0;
   let initialReviewed = false;
   let checkedMilestones = new Set();
@@ -131,81 +110,29 @@ export default function (pi) {
   function syncTools() {
     if (typeof pi.getActiveTools !== "function" || typeof pi.setActiveTools !== "function") return;
     try {
-      const cfg = readAdvisorConfig();
       const current = pi.getActiveTools() || [];
-      const next = current.filter(name => name !== TOOL_NAME);
-      const mode = effectiveAdvisorMode(cfg, ADVISOR_PROJECT);
-      if (mode === "on_demand") next.push(TOOL_NAME);
-      if (mode === "periodic") next.push("advisor_checkpoint");
-      if (mode !== "off") next.push("advisor_adopted");
-      const changed = next.length !== current.length || next.some(name => !current.includes(name));
-      if (changed) pi.setActiveTools([...new Set(next)]);
-    } catch {
-      // A tool-selection failure must not break the main turn.
-    }
+      const mode = effectiveAdvisorMode(config(), ADVISOR_PROJECT);
+      const available = [...new Set([...current, ...suspended])];
+      suspended = mode === 'guided' ? available.filter(n => n === 'pix_update_plan' || n.startsWith('subagent_')) : [];
+      const next = available.filter(name => !managed.has(name) && !suspended.includes(name));
+      if (mode === 'on_demand') next.push(TOOL_NAME);
+      if (mode === 'periodic' || mode === 'guided') next.push('advisor_checkpoint');
+      if (mode === 'periodic' || mode === 'on_demand') next.push('advisor_adopted');
+      if (next.length !== current.length || next.some(name => !current.includes(name))) pi.setActiveTools(next);
+    } catch { /* Older runtimes may lack dynamic tool selection. */ }
   }
 
-  async function review(ctx, kind, milestone = "") {
-    const cfg = readAdvisorConfig();
-    if (!advisorScopeAllows(cfg, ADVISOR_PROJECT) || cfg.mode === "off") {
-      return { ok: false, error: "顾问模式未对当前工程开启", disabled: true };
+  async function review(ctx, kind, milestone = '', signal) {
+    const cfg = config();
+    if (!advisorScopeAllows(cfg, ADVISOR_PROJECT) || !['on_demand', 'periodic'].includes(cfg.mode)) {
+      return { ok: false, error: '顾问模式未对当前工程开启', disabled: true };
     }
-    if (reviewing) return { ok: false, error: "顾问正在审阅上一条快照" };
-    reviewing = true;
-    try {
-      const models = ctx.modelRegistry.getAvailable();
-      const picked = pickAdvisorModel(models, ctx.model, cfg);
-      if (!picked.model) {
-        const message = picked.reason === "configured_model_unavailable"
-          ? "已配置的顾问模型当前不可用，请在顾问设置中重新选择。"
-          : "没有可用的顾问模型，请在顾问设置中选择一个文本模型。";
-        if (!warnedMissing) {
-          warnedMissing = true;
-          record(pi, { text: message, model: null }, kind, cfg);
-        }
-        return { ok: false, error: message, model: null };
-      }
-      warnedMissing = false;
-      const snapshot = serializeConversation(convertToLlm(ctx.sessionManager.buildSessionContext().messages));
-      const budget = Math.max(16_000, Math.min(MAX_REVIEW_CHARS,
-        Math.floor((picked.model.contextWindow || 64_000) * 2.5)));
-      const prompt = `${reviewInstruction(kind, milestone)}\n${closeTranscriptPrompt(snapshot, budget)}`;
-      const response = await ctx.modelRegistry.complete(picked.model, {
-        systemPrompt: ADVISOR_SYSTEM_PROMPT,
-        messages: [{ role: "user", content: [{ type: "text", text: prompt }], timestamp: Date.now() }],
-      }, {
-        signal: ctx.signal,
-        maxTokens: Math.min(MAX_ADVICE_TOKENS, picked.model.maxTokens || MAX_ADVICE_TOKENS),
-        // Periodic reviews reuse most of the previous snapshot; let the provider
-        // cache the stable prefix, matching MiniMax's cache-locality optimization.
-        cacheRetention: "short",
-      });
-      if (response?.stopReason === "aborted") return { ok: false, error: "顾问审阅已取消", aborted: true };
-      const text = normalizeAdvice(textFromResponse(response));
-      if (!text) return { ok: false, error: "顾问返回了空建议", model: picked.model };
-      try {
-        pi.appendUsage({
-          kind: "advisor",
-          provider: picked.model.provider,
-          model: picked.model.id,
-          usage: response.usage,
-          note: kind,
-        });
-      } catch {
-        // Older Pi may not expose usage records; advice is still valid.
-      }
-      recordUsage(pi, picked.model, response.usage, kind);
-      return { ok: true, text, model: picked.model };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (error?.name === "AbortError" || /\babort(?:ed)?\b/i.test(message)) {
-        return { ok: false, error: "顾问审阅已取消", aborted: true };
-      }
-      const safe = message.replace(/\b(sk|ak|key)[-_][A-Za-z0-9_-]{8,}/gi, "$1-***");
-      return { ok: false, error: `顾问审阅失败: ${safe}`.slice(0, 500), model: null };
-    } finally {
-      reviewing = false;
-    }
+    const result = await request(ctx, cfg, kind, ADVISOR_SYSTEM_PROMPT, chars => {
+      const history = recentEvidence(messagesOf(ctx), chars);
+      return reviewInstruction(kind, milestone) + closeTranscriptPrompt(history, chars);
+    }, signal);
+    if (result.ok) result.text = normalizeAdvice(result.text);
+    return result;
   }
 
   pi.registerTool({
@@ -222,7 +149,7 @@ export default function (pi) {
     parameters: { type: "object", properties: {}, additionalProperties: false },
     defaultActive: false,
     async execute(_toolCallId, _params, _signal, _onUpdate, ctx) {
-      const currentConfig = readAdvisorConfig();
+      const currentConfig = config();
       if (effectiveAdvisorMode(currentConfig, ADVISOR_PROJECT) !== "on_demand") {
         const scopedOut = currentConfig.mode === "on_demand" && !advisorScopeAllows(currentConfig, ADVISOR_PROJECT);
         return { content: [{ type: "text", text: scopedOut
@@ -235,7 +162,7 @@ export default function (pi) {
       }
       advisorCalls += 1;
       initialReviewed = true;
-      const result = await review(ctx, "on_demand");
+      const result = await review(ctx, "on_demand", '', _signal);
       if (!result.ok) {
         return { content: [{ type: "text", text: result.error }], details: { advisor: true, error: result.error } };
       }
@@ -259,11 +186,12 @@ export default function (pi) {
   pi.registerTool({
     name: "advisor_checkpoint",
     label: "Advisor checkpoint",
+    exposure: 'model-only',
     description: "Ask the read-only advisor to verify the effect of a completed important milestone. Use it after finishing a milestone from the task plan, not after every small step.",
     promptSnippet: "Verify a completed milestone with the read-only advisor.",
     promptGuidelines: [
       "Call advisor_checkpoint after completing a material milestone from the initial plan, with its stable plan ID and a one-line milestone description.",
-      "Reuse the same milestone id when re-reporting; do not call advisor_checkpoint twice for the same plan node.",
+      "Reuse the same milestone id for retries. Do not report a node again after it passes. Guided mode reviews the last node automatically.",
       "Do not call advisor_checkpoint after every small step, and do not call it after delivering the final answer.",
     ],
     parameters: {
@@ -277,7 +205,8 @@ export default function (pi) {
     },
     defaultActive: false,
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-      const cfg = readAdvisorConfig();
+      if (guided) return guided.checkpoint(ctx, params, _signal);
+      const cfg = config();
       if (effectiveAdvisorMode(cfg, ADVISOR_PROJECT) !== "periodic") {
         return { content: [{ type: "text", text: "顾问核验仅在定期审阅模式可用。" }],
           details: { advisor: true, checkpoint: false, disabled: true } };
@@ -293,8 +222,8 @@ export default function (pi) {
         return { content: [{ type: "text", text: "该计划节点已经核验过，无需重复审阅。" }],
           details: { advisor: true, checkpoint: false, duplicate: true, milestone, milestoneId } };
       }
-      checkedMilestones.add(milestoneId);
-      const result = await review(ctx, "checkpoint", milestone);
+      const result = await review(ctx, "checkpoint", milestone, _signal);
+      if (result.ok) checkedMilestones.add(milestoneId);
       if (!result.ok) {
         return { content: [{ type: "text", text: result.error }],
           details: { advisor: true, checkpoint: true, milestone, error: result.error } };
@@ -335,8 +264,8 @@ export default function (pi) {
     },
     defaultActive: false,
     async execute(_toolCallId, params, _signal, _onUpdate, _ctx) {
-      const cfg = readAdvisorConfig();
-      if (effectiveAdvisorMode(cfg, ADVISOR_PROJECT) === "off") {
+      const cfg = config();
+      if (!['periodic', 'on_demand'].includes(effectiveAdvisorMode(cfg, ADVISOR_PROJECT))) {
         return { content: [{ type: "text", text: "顾问模式未对当前工程开启。" }],
           details: { advisor: true, adopted: false, disabled: true } };
       }
@@ -357,31 +286,55 @@ export default function (pi) {
     },
   });
 
-  pi.on("session_start", () => {
+  function reset(ctx) {
+    currentFile = ctx?.sessionManager?.getSessionFile?.();
+    guided = undefined;
+    pending = null;
+    meter = newMeter();
     steps = 0;
     advisorCalls = 0;
     initialReviewed = false;
     checkedMilestones = new Set();
     lastAdviceAt = 0;
     syncTools();
+  }
+  pi.on('session_start', (_event, ctx) => reset(ctx));
+  pi.on('before_agent_start', async (event, ctx) => {
+    reset(ctx);
+    const cfg = config();
+    if (effectiveAdvisorMode(cfg, ADVISOR_PROJECT) !== 'guided') return;
+    pending = [];
+    const active = meter;
+    guided = createGuidance({ cfg, meter, request, emit: (key, data) => publish(() => emit(key, data)),
+      valid: () => active === meter && JSON.stringify(cfg) === JSON.stringify(config()) });
+    return guided.start(event, ctx);
   });
-
-  pi.on("before_agent_start", event => {
-    if (event?.messageType === "user") {
-      steps = 0;
-        advisorCalls = 0;
-      initialReviewed = false;
-      checkedMilestones = new Set();
-      lastAdviceAt = 0;
-    }
-    syncTools();
+  // Only the current task's instruction belongs in the executor context. Keep
+  // the shared plan available after compaction without replaying stale directives.
+  pi.on('context', ({ messages }) => {
+    const current = messages.filter(m => m.customType !== 'pix-guided-directive');
+    if (guided) current.push({ role: 'custom', customType: 'pix-guided-directive',
+      content: guided.directive(), display: false, timestamp: Date.now() });
+    if (guided || current.length !== messages.length) return { messages: current };
   });
+  pi.on('message_end', (event, ctx) => {
+    if (!guided) return;
+    if (event.message.customType === 'pix-guided-directive' || event.message.role === 'assistant') flush();
+    return guided.messageEnd(event, ctx);
+  });
+  pi.on('tool_call', (event, ctx) => guided?.beforeTool(event, ctx));
+  pi.on('tool_result', event => guided?.observe(event));
+  pi.on('agent_settled', () => { guided = undefined; pending = null; });
+  pi.on('session_shutdown', () => { guided = undefined; suspended = []; pending = null; meter = newMeter(); });
 
   pi.on("turn_end", async (event, ctx) => {
-    const cfg = readAdvisorConfig();
+    if (guided) return guided.endTurn(event, ctx);
+    const cfg = config();
     const mode = effectiveAdvisorMode(cfg, ADVISOR_PROJECT);
-    // Checklist updates remain journaled but do not represent a round of work.
-    if (!Array.isArray(event.toolResults) || !event.toolResults.some(result => result?.toolName !== "pix_update_plan")) return;
+    // No automatic review on the same turn as a consultation. Neither reporting
+    // adoption nor updating the checklist is a substantive work step.
+    if (!Array.isArray(event.toolResults) || event.toolResults.some(r => ['advisor', 'advisor_checkpoint'].includes(r?.toolName)) ||
+        !event.toolResults.some(r => !['pix_update_plan', 'advisor_adopted'].includes(r?.toolName))) return;
     if (mode === "on_demand") {
       if (initialReviewed) return;
       initialReviewed = true;
