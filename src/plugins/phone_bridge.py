@@ -627,6 +627,15 @@ def _blueprint_progress(project: str, roots: frozenset[Path]) -> dict:
     return result
 
 
+# Public reachability checks use a per-process key unrelated to any user token.
+# A cached page, another Pix host, or a provider login screen cannot pass a fresh check.
+_PROBE_KEY = os.urandom(32)
+
+
+def tunnel_probe_response(port: int, nonce: str) -> bytes:
+    return hmac.digest(_PROBE_KEY, f'{port}:{nonce}'.encode('ascii'), 'sha256').hex().encode('ascii')
+
+
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -736,6 +745,10 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
+        probe = re.fullmatch(r'/api/tunnel-check/([0-9a-f]{32})', path)
+        if probe:
+            self._send(200, tunnel_probe_response(self.bridge.port, probe[1]), 'text/plain')
+            return
         if path in ("/", "/index.html"):
             self._static(self.bridge.html_path, "text/html; charset=utf-8", asset_rel="phone/app.html")
             return

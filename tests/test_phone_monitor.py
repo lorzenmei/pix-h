@@ -176,6 +176,16 @@ class PairedMonitor(unittest.IsolatedAsyncioTestCase):
     async def cmd(self, action, **payload):
         return await self.http('/api/cmd', {'action': action, 'target': self.phone.state['target'], **payload})
 
+    async def test_public_tunnel_probe_is_nonce_and_port_bound(self):
+        self.phone.port = self.server.server_port
+        nonce = '9b' * 16
+        code, proof = await self.http('/api/tunnel-check/' + nonce, auth='')
+        self.assertEqual(code, 200)
+        self.assertEqual(proof.encode(), phone_bridge.tunnel_probe_response(self.phone.port, nonce))
+        self.assertNotIn(TOKEN, proof)
+        self.assertEqual((await self.http('/api/tunnel-check/invalid', auth=''))[0], 401)
+        self.assertEqual((await self.http('/api/state', auth=''))[0], 401)
+
     async def test_public_app_preview_and_paired_history_errors(self):
         status, html = await self.http('/', auth='')
         self.assertEqual(status, 200)

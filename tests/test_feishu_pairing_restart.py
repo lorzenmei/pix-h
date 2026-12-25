@@ -85,6 +85,13 @@ class FeishuPairingRestartTests(unittest.IsolatedAsyncioTestCase):
             await host._autostart_task
 
     @staticmethod
+    async def _settle_verify(host):
+        if host._feishu_verify_task is not None:
+            await asyncio.wait_for(asyncio.shield(host._feishu_verify_task), 3)
+        for _ in range(4):
+            await asyncio.sleep(0)
+
+    @staticmethod
     async def _p2p(bridge, chat='oc_fixture', chat_type='p2p'):
         await asyncio.to_thread(bridge._on_message_event, {'message': {
             'chat_id': chat, 'chat_type': chat_type, 'message_type': 'text'}})
@@ -149,6 +156,9 @@ class FeishuPairingRestartTests(unittest.IsolatedAsyncioTestCase):
         self._check_notice(await self._drain_outbox(bridge), token=rotated)
         await first.close()
 
+        # Plan A deduplicates the startup notice per natural day. Simulate a new day
+        # so the restart still proves persisted proof sends without a new inbound event.
+        config_store.update_pix_config(lambda c: c['feishu_tunnel_notice'].update(day='2000-01-01'))
         restarted, start = self._new_host()
         await restarted.startup()
         await self._finish_autostart(restarted)
@@ -183,6 +193,9 @@ class FeishuPairingRestartTests(unittest.IsolatedAsyncioTestCase):
             # Regular reconnect did not duplicate the startup notification. Expiry
             # alone must never send the old URL before the new tunnel is ready.
             self.assertEqual(await self._drain_outbox(host.feishu), [])
+            # Model the calendar change independently of the short refresh interval.
+            config_store.update_pix_config(lambda c: c['feishu_tunnel_notice'].update(day='2000-01-01'))
+            host._last_feishu_tunnel_notice = (*host._last_feishu_tunnel_notice[:2], '2000-01-01')
             task = await reconnect()
             try:
                 async with asyncio.timeout(1):
@@ -307,6 +320,101 @@ class FeishuPairingRestartTests(unittest.IsolatedAsyncioTestCase):
         host._on_tunnel_url(PUBLIC)
         self.assertEqual(await self._drain_outbox(host.feishu), [])
 
+    async def test_outbound_p2p_verification_restores_notice_without_inbound(self):
+        config_store.save_pix_config({'feishu': dict(SAVED), 'phone_bridge_token': TOKEN})
+        host, _ = self._new_host()
+        with patch.object(service._AuthorizedFeishu, 'verify_p2p_outbound', return_value=True):
+            await host.startup()
+            await self._finish_autostart(host)
+            await self._settle_verify(host)
+            posts = await self._drain_outbox(host.feishu)
+        self._check_notice(posts)
+        # Outbound proof enables only the pairing notice, never command authorization.
+        self.assertFalse(host.feishu.authorized)
+        self.assertTrue(host.feishu.notify_pairing)
+        cfg = config_store.load_pix_config()['feishu']
+        self.assertEqual(cfg.get('verified_p2p'), service._feishu_pairing_key(SAVED))
+        details = host.snapshot()['feishuDetails']
+        self.assertEqual(details['pairingVerification'], 'verified')
+        self.assertEqual(details['tunnelNotice'], 'sent')
+
+    async def test_outbound_verification_non_p2p_keeps_notice_blocked_and_visible(self):
+        config_store.save_pix_config({'feishu': dict(SAVED), 'phone_bridge_token': TOKEN})
+        host, _ = self._new_host()
+        with patch.object(service._AuthorizedFeishu, 'verify_p2p_outbound', return_value=False):
+            await host.startup()
+            await self._finish_autostart(host)
+            await self._settle_verify(host)
+            posts = await self._drain_outbox(host.feishu)
+        self.assertEqual(posts, [])
+        self.assertFalse(host.feishu.authorized)
+        self.assertFalse(host.feishu.notify_pairing)
+        self.assertNotIn('verified_p2p', config_store.load_pix_config()['feishu'])
+        self.assertEqual(host._feishu_verify_failed_key, host.feishu.pairing_key)
+        self.assertEqual(host.snapshot()['feishuDetails']['tunnelNotice'], 'awaiting-chat')
+        # A repeated trigger must not hammer the outbound check again this run.
+        task = host._feishu_verify_task
+        host._on_tunnel_url(PUBLIC)
+        self.assertIs(host._feishu_verify_task, task)
+
+    async def test_same_day_restart_does_not_resend_startup_notice(self):
+        cfg = {**SAVED, 'verified_p2p': service._feishu_pairing_key(SAVED)}
+        config_store.save_pix_config({'feishu': cfg, 'phone_bridge_token': TOKEN})
+        host, _ = self._new_host()
+        await host.startup()
+        await self._finish_autostart(host)
+        self._check_notice(await self._drain_outbox(host.feishu))
+        await host.close()
+        restarted, _ = self._new_host()
+        await restarted.startup()
+        await self._finish_autostart(restarted)
+        self.assertEqual(await self._drain_outbox(restarted.feishu), [])
+        self.assertEqual(restarted.snapshot()['feishuDetails']['tunnelNotice'], 'sent')
+
+    async def test_new_day_resends_startup_notice(self):
+        cfg = {**SAVED, 'verified_p2p': service._feishu_pairing_key(SAVED)}
+        config_store.save_pix_config({'feishu': cfg, 'phone_bridge_token': TOKEN})
+        host, _ = self._new_host()
+        await host.startup()
+        await self._finish_autostart(host)
+        self._check_notice(await self._drain_outbox(host.feishu))
+        await host.close()
+        config_store.update_pix_config(lambda c: c['feishu_tunnel_notice'].update(day='2000-01-01'))
+        restarted, _ = self._new_host()
+        await restarted.startup()
+        await self._finish_autostart(restarted)
+        self._check_notice(await self._drain_outbox(restarted.feishu))
+
+    async def test_calendar_tick_without_reconnect_and_same_day_refresh(self):
+        cfg = {**SAVED, 'verified_p2p': service._feishu_pairing_key(SAVED)}
+        config_store.save_pix_config({'feishu': cfg, 'phone_bridge_token': TOKEN})
+        host, _ = self._new_host()
+        await host.startup()
+        await self._finish_autostart(host)
+        self._check_notice(await self._drain_outbox(host.feishu))
+        host.tunnel.refresh_cycle += 1
+        host._on_tunnel_url(PUBLIC)
+        self.assertEqual(await self._drain_outbox(host.feishu), [])
+        with patch.object(service, 'time', SimpleNamespace(strftime=lambda _: '2099-03-02', time=lambda: 1e9)):
+            host._maybe_notify_feishu_tunnel()
+            self._check_notice(await self._drain_outbox(host.feishu))
+            self.assertEqual(config_store.load_pix_config()['feishu_tunnel_notice']['day'], '2099-03-02')
+            host._maybe_notify_feishu_tunnel()
+            self.assertEqual(await self._drain_outbox(host.feishu), [])
+
+    async def test_changed_url_resends_same_day(self):
+        cfg = {**SAVED, 'verified_p2p': service._feishu_pairing_key(SAVED)}
+        config_store.save_pix_config({'feishu': cfg, 'phone_bridge_token': TOKEN})
+        host, _ = self._new_host()
+        await host.startup()
+        await self._finish_autostart(host)
+        self._check_notice(await self._drain_outbox(host.feishu))
+        host.tunnel._publish_url(NEXT_PUBLIC)
+        self._check_notice(await self._drain_outbox(host.feishu), origin=NEXT_PUBLIC)
+        host.tunnel._publish_url(PUBLIC)
+        self._check_notice(await self._drain_outbox(host.feishu))
+        self.assertNotIn(TOKEN, json.dumps(config_store.load_pix_config()['feishu_tunnel_notice']))
+
 
 class TunnelCurrentUrlTests(unittest.IsolatedAsyncioTestCase):
     async def test_buffered_startup_updates_and_unrelated_output_do_not_republish_stale_origin(self):
@@ -332,6 +440,52 @@ class TunnelCurrentUrlTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 stop.set()
                 await task
+
+
+class VerifyP2pOutboundTests(unittest.IsolatedAsyncioTestCase):
+    """Outbound chat verification must only accept an explicit Feishu p2p confirmation."""
+
+    def setUp(self):
+        scoped = patch.object(feishu_bridge, '_log')
+        self.addCleanup(scoped.stop)
+        scoped.start()
+
+    def _bridge(self, chat_id='oc_fixture'):
+        bridge = feishu_bridge.FeishuBridge()
+        bridge.configure({**SAVED, 'chat_id': chat_id})
+        return bridge
+
+    def _verify(self, payload=None, exc=None, chat_id='oc_fixture'):
+        bridge = self._bridge(chat_id)
+        with patch.object(bridge, '_fetch_token', return_value='fixture-token'):
+            if exc is not None:
+                with patch.object(feishu_bridge.urllib.request, 'urlopen', side_effect=exc):
+                    return bridge.verify_p2p_outbound()
+
+            def fake(req, timeout):
+                self.assertIn('/im/v1/chats/oc_fixture', req.full_url)
+                self.assertEqual(req.get_header('Authorization'), 'Bearer fixture-token')
+                return BytesIO(json.dumps(payload).encode())
+            with patch.object(feishu_bridge.urllib.request, 'urlopen', side_effect=fake):
+                return bridge.verify_p2p_outbound()
+
+    async def test_p2p_confirmed(self):
+        self.assertTrue(self._verify({'code': 0, 'data': {'chat_mode': 'p2p'}}))
+
+    async def test_group_rejected(self):
+        self.assertFalse(self._verify({'code': 0, 'data': {'chat_mode': 'group'}}))
+
+    async def test_missing_mode_rejected(self):
+        self.assertFalse(self._verify({'code': 0, 'data': {}}))
+
+    async def test_api_error_rejected(self):
+        self.assertFalse(self._verify({'code': 99991672, 'msg': 'no permission'}))
+
+    async def test_network_error_rejected(self):
+        self.assertFalse(self._verify(exc=OSError('boom')))
+
+    async def test_no_chat_id_rejected(self):
+        self.assertFalse(self._verify(chat_id=''))
 
 
 if __name__ == '__main__':

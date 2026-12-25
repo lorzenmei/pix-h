@@ -612,3 +612,33 @@ class FeishuBridge:
             return True, "✓ 凭据有效"
         except Exception as e:  # noqa: BLE001
             return False, str(e)
+
+    def verify_p2p_outbound(self) -> bool:
+        """出站校验: 仅当飞书官方接口确认该 chat 为机器人所在单聊(p2p)时返回 True。
+
+        用于在缺少入站私聊事件时重建「配对通知」凭证, 不放开命令/卡片授权。
+        任何错误、非 p2p、无权限都返回 False(绝不据此发送含配对码的链接)。
+        需要应用具备读取会话信息权限(im:chat / im:chat:readonly); 无权限时
+        返回 False, 由调用方回退到等待入站私聊验证。
+        """
+        chat_id = self._chat_id
+        if not chat_id:
+            return False
+        try:
+            token = self._fetch_token()
+            req = urllib.request.Request(
+                f"{FEISHU_API}/im/v1/chats/{chat_id}",
+                headers={"Authorization": f"Bearer {token}"})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            code = data.get("code")
+            if type(code) is not int or code != 0:
+                _log(f"VERIFY_P2P reject chat={chat_id[:16]} code={code}")
+                return False
+            mode = (data.get("data") or {}).get("chat_mode")
+            ok = mode == "p2p"
+            _log(f"VERIFY_P2P {'ok' if ok else 'not-p2p'} chat={chat_id[:16]} mode={mode}")
+            return ok
+        except Exception as e:  # noqa: BLE001 — 校验失败一律视为未验证
+            _log(f"VERIFY_P2P error chat={chat_id[:16]}: {type(e).__name__}")
+            return False

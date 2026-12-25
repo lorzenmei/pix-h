@@ -69,7 +69,7 @@ a = Analysis(
         "pix_web_server", "web_routes_extra", "desktop_preferences", "session_management", "session_library",
         "native_routes", "worker_routes", "blueprint_routes", "blueprint_drafts", "blueprint_context", "blueprint_templates", "blueprint_schedule", "conversation_hub", "bridge_services",
         "advanced_routes", "advisor_routes", "migration", "migration_routes", "composer_models", "neural_flow_routes", "pix_features_routes", "slash_routes",
-        "engine_routes", "attachment_routes", "composer_add_routes", "draft_routes", "dsh_adapt_routes", "turn_changes_routes", "workspace_routes", "extension_routes", "model_settings_routes", "prompt_attachments", "bridge_tunnel", "dsh_web_market", "certifi", "superagent_metrics", "worker_rpc", "run_guards", "builtin_plugins", "builtin_plugins_bridges", "scheduler_runtime", "scheduler_routes", "ssh_remote_store", "ssh_remote_exec", "ssh_routes",
+        "engine_routes", "attachment_routes", "composer_add_routes", "draft_routes", "dsh_adapt_routes", "turn_changes_routes", "workspace_routes", "extension_routes", "model_settings_routes", "prompt_attachments", "bridge_tunnel", "tunnel_providers", "tunnel_routing", "dsh_web_market", "certifi", "superagent_metrics", "worker_rpc", "run_guards", "builtin_plugins", "builtin_plugins_bridges", "scheduler_runtime", "scheduler_routes", "ssh_remote_store", "ssh_remote_exec", "ssh_routes",
         "phone_bridge", "feishu_bridge", "lark_oapi.ws.client", "websockets.legacy.client", "pywebpush", "py_vapid",
     ],
     hookspath=[],

@@ -145,7 +145,7 @@ export function loadKnownSecrets(paths = {}) {
     // 3. ~/.pi/pix/config.json
     const pixCfg = safeReadJson(pixCfgPath);
     if (pixCfg && typeof pixCfg === "object") {
-        for (const k of ["phone_bridge_token", "cpolar_authtoken", "feishu_app_secret"]) {
+        for (const k of ["phone_bridge_token", "cpolar_authtoken", "ngrok_authtoken", "natapp_authtoken", "feishu_app_secret"]) {
             collectSecretCandidate(pixCfg[k], secretSet);
         }
         if (pixCfg.feishu && typeof pixCfg.feishu === "object") {
@@ -209,7 +209,7 @@ export function redactSensitiveText(text, customSecrets = null) {
     //    Strictly match token-safe characters ([A-Za-z0-9._~+/=-]) and unescaped quotes so we never match
     //    code expressions (like `prov.get("apiKey")`) or eat `\"` inside JSON-serialized strings!
     out = out.replace(
-        /((?<!\\)["'](?:apiKey|api_key|app_secret|client_secret|access_token|refresh_token|id_token|cpolar_authtoken|phone_bridge_token|private_key|secret_key|password|passwd)(?<!\\)["']\s*:\s*(?<!\\)["'])([A-Za-z0-9._~+/=-]{8,})((?<!\\)["'])/gi,
+        /((?<!\\)["'](?:apiKey|api_key|app_secret|client_secret|access_token|refresh_token|id_token|cpolar_authtoken|ngrok_authtoken|natapp_authtoken|ngrokToken|natappToken|phone_bridge_token|private_key|secret_key|password|passwd)(?<!\\)["']\s*:\s*(?<!\\)["'])([A-Za-z0-9._~+/=-]{8,})((?<!\\)["'])/gi,
         (match, pre, val, post) => {
             const v = val.trim();
             if (v.startsWith("$") || v.startsWith("!") || v.startsWith("[REDACTED") || SAFE_PLACEHOLDERS.has(v.toLowerCase())) {

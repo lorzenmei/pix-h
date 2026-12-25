@@ -11,6 +11,8 @@ import time
 
 import config_store
 import phone_bridge
+import tunnel_providers as providers
+from tunnel_routing import SmartRouter
 
 STARTUP_SECONDS = 45.0
 EXIT_SECONDS = 2.0
@@ -118,10 +120,12 @@ def _diagnose_log(log_tail: str, fallback: str) -> str:
     low = log_tail.lower()
     if any(m in low for m in ("no such host", "temporary failure in name resolution", "nodename nor servname")):
         return f"{fallback}（日志显示隧道服务域名 DNS 解析失败，请检查网络或 DNS 设置）"
+    if 'unavailable' in low or 'context deadline exceeded' in low:
+        return f'{fallback}（远端认证服务不可用或超时）'
     if "i/o timeout" in low:
         return f"{fallback}（日志显示连接隧道服务超时，请检查网络）"
     if "authtoken" in low and ("invalid" in low or "expired" in low or "fail" in low):
-        return f"{fallback}（请检查 cpolar authtoken 是否有效）"
+        return f"{fallback}（请检查隧道凭据是否有效）"
     return fallback
 
 
@@ -150,7 +154,7 @@ async def _terminate(process) -> None:
 
 
 class BridgeTunnel:
-    """Native cpolar tunnel supervisor matching latest Pix's launch, polling, and cleanup logic."""
+    """Legacy cpolar host, or owner of a smart router with isolated child processes."""
 
     def __init__(self, *, on_url: Callable[[str], None] | None = None) -> None:
         self.state = "stopped"
@@ -158,6 +162,9 @@ class BridgeTunnel:
         self.detail = ""
         self.url = ""
         self._on_url = on_url
+        self.router: SmartRouter | None = None
+        self._provider = 'cpolar'
+        self._managed = False
         # A renewed static domain is a new daily notification, not a duplicate.
         self.refresh_cycle = 0
         self._refresh_due: float | None = None
@@ -170,8 +177,20 @@ class BridgeTunnel:
         port, token = _validate_target(port, token)
         if self._task and not self._task.done():
             return
-        if self._process is not None:
+        if self._process is not None or (self.router and (self.router.active or self.router.candidate)):
             raise ValueError("请先停止未退出的公网隧道")
+        self.router = None
+        try:
+            opts = providers.settings(config_store.load_pix_config())
+        except ValueError as exc:
+            self.state, self.error, self.detail = 'error', 'routing-failed', str(exc)
+            return
+        if opts['smart']:
+            self._stop = asyncio.Event()
+            self.router = SmartRouter(self, opts, BridgeTunnel)
+            self.state, self.error, self.detail, self.url = 'starting', '', '', ''
+            self._task = asyncio.create_task(self.router.run(port, token, self._stop))
+            return
         exe = phone_bridge.find_cpolar()
         if not exe:
             self.state, self.error, self.detail = "error", "not-installed", ""
@@ -189,6 +208,11 @@ class BridgeTunnel:
             if self._stop is not None:
                 self._stop.set()
             await asyncio.shield(self._task)
+        if self.router:
+            await self.router.close()
+            if self.router.active or self.router.candidate:
+                raise RuntimeError('未能停止所有隧道，请重试停止')
+            self.router = None
         if not await self._reap():
             raise RuntimeError("无法停止 cpolar，请在系统进程管理器中结束它")
         self.state, self.error, self.detail = "stopped", "", ""
@@ -220,6 +244,28 @@ class BridgeTunnel:
             self.detail = config_store.redact_sensitive_text(msg, [stored])
             return False
         return True
+
+    async def run_provider(self, name, port, token, stop):
+        """One attempt only: backoff and recovery belong to the router."""
+        self._managed = True
+        self._provider = name
+        cfg = config_store.load_pix_config()
+        opts = providers.settings(cfg)
+        if name not in opts['order'] or not opts['smart']:
+            return '未授权'
+        exe = providers.executable(name)
+        if not exe:
+            return '未检测到客户端'
+        if not providers.configured(name, cfg, opts):
+            return '请检查隧道凭据和配置'
+        if name == 'cpolar' and not await self._ensure_bound(exe):
+            return '请检查 cpolar 绑定'
+        if name == 'natapp' and port != cfg.get('phone_natapp_port'):
+            return '本地端口已变更，请核对 NATAPP 控制台映射'
+        result = await self._run_once(exe, port, token, stop)
+        fallback = {'startup-timeout': '获取公网地址超时', 'launch-failed': '客户端启动失败',
+                    'cleanup-failed': '客户端无法停止'}.get(result, '客户端已退出')
+        return _diagnose_log(self._log_tail, fallback)
 
     async def _supervise(self, exe: str, port: int, token: str, stop: asyncio.Event) -> None:
         if stop.is_set():
@@ -260,34 +306,29 @@ class BridgeTunnel:
 
     async def _run_once(self, exe: str, port: int, token: str, stop: asyncio.Event) -> str:
         self._log_tail = ""
-        inspect_port = await asyncio.to_thread(phone_bridge.free_inspect_port)
+        name = self._provider
+        inspect_port = await asyncio.to_thread(phone_bridge.free_inspect_port) if name == 'cpolar' else 0
         try:
             if stop.is_set():
                 return "stopped"
-            # Positional port + -log=stdout + dedicated -inspect-addr avoids 4040 service conflict
-            # and matches latest Pix (passing `http <port>` makes cpolar misparse `http` as addr).
-            self._process = await asyncio.create_subprocess_exec(
-                str(exe),
-                "-log=stdout",
-                f"-inspect-addr=127.0.0.1:{inspect_port}",
-                str(port),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
-            if getattr(self._process, "pid", None):
-                _bind_process_to_job(int(self._process.pid))
-            _append_tunnel_log(
-                f"\n===== {time.strftime('%m-%d %H:%M:%S')} tunnel_start: cpolar port={port} inspect={inspect_port} =====\n",
-                secrets=[token],
-            )
-            try:
-                return await self._watch(self._process.stdout, inspect_port, token, stop)
-            finally:
-                self.url = ""
-                if not await self._reap():
-                    return "cleanup-failed"
+            with providers.launch_args(name, str(exe), port, inspect_port) as (args, env):
+                self._process = await asyncio.create_subprocess_exec(
+                    *args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+                    **({'env': env} if env is not None else {}),
+                )
+                try:
+                    if getattr(self._process, 'pid', None):
+                        _bind_process_to_job(int(self._process.pid))
+                    _append_tunnel_log(
+                        f"\n===== {time.strftime('%m-%d %H:%M:%S')} tunnel_start: {name} port={port} inspect={inspect_port} =====\n",
+                        secrets=[token],
+                    )
+                    return await self._watch(self._process.stdout, inspect_port, token, stop)
+                finally:
+                    self.url = ''
+                    if not await self._reap():
+                        return 'cleanup-failed'
         except (OSError, ValueError, RuntimeError):
             if self.error != "cleanup-failed":
                 self.state, self.error, self.detail = "error", "launch-failed", ""
@@ -325,13 +366,22 @@ class BridgeTunnel:
             while line := await stdout.readline():
                 chunk = line.decode("utf-8", errors="replace")
                 self._log_tail = (self._log_tail + chunk)[-3000:]
-                _append_tunnel_log(chunk, secrets=[token])
+                # Provider stdout may contain credentials and request URLs. Never
+                # persist raw smart-mode output, even when no known token matches.
+                if not self._managed:
+                    _append_tunnel_log(chunk, secrets=[token])
                 # Only look at the latest line. An old URL in the diagnostic
                 # tail must not override a newer URL discovered by inspection.
-                if origin := phone_bridge.parse_cpolar_public_url(chunk):
+                if origin := providers.published_origin(self._provider, chunk):
                     observe(origin)
 
         async def poll_inspector() -> None:
+            if self._provider == 'natapp':
+                # A configured origin is only a candidate, never proof of readiness.
+                observe(providers.settings(config_store.load_pix_config())['natappUrl'])
+                return
+            if self._provider != 'cpolar':
+                return
             try:
                 await asyncio.wait_for(stop.wait(), timeout=INSPECT_GRACE_SECONDS)
                 return
@@ -363,6 +413,11 @@ class BridgeTunnel:
                 return "exited"
             if not ready.done():
                 return "startup-timeout"
+            if self._managed:
+                publishing = True
+                self._publish_url(latest_origin)
+                await asyncio.wait((output_task, stop_task), return_when=asyncio.FIRST_COMPLETED)
+                return 'stopped' if stop.is_set() else 'exited'
             # Anchor to the first successful public connection. Short disconnects
             # must not postpone tomorrow's refresh. A reconnect after a long sleep
             # already refreshed the tunnel: publish once, never replay missed days.

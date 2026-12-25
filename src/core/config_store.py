@@ -2597,7 +2597,7 @@ def load_known_local_secrets() -> list[str]:
                         _add(re.sub(r"^Bearer\s+", "", hv, flags=re.I))
 
     pix_cfg = load_pix_config()
-    for k in ("phone_bridge_token", "cpolar_authtoken", "feishu_app_secret"):
+    for k in ("phone_bridge_token", "cpolar_authtoken", "ngrok_authtoken", "natapp_authtoken", "feishu_app_secret"):
         _add(pix_cfg.get(k))
     feishu_cfg = pix_cfg.get("feishu")
     if isinstance(feishu_cfg, dict):
@@ -2630,7 +2630,7 @@ def redact_sensitive_text(text: str, known_secrets: list[str] | None = None) -> 
     out = re.sub(r"\bAKIA[0-9A-Z]{16}\b", "[REDACTED_AWS_KEY]", out)
     out = re.sub(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b", "[REDACTED_SLACK_TOKEN]", out)
     out = re.sub(
-        r'((?<!\\)["\'](?:apiKey|api_key|app_secret|client_secret|access_token|refresh_token|id_token|cpolar_authtoken|phone_bridge_token|private_key|secret_key|password|passwd)(?<!\\)["\']\s*:\s*(?<!\\)["\'])([A-Za-z0-9._~+/=-]{8,})((?<!\\)["\'])',
+        r'((?<!\\)["\'](?:apiKey|api_key|app_secret|client_secret|access_token|refresh_token|id_token|cpolar_authtoken|ngrok_authtoken|natapp_authtoken|ngrokToken|natappToken|phone_bridge_token|private_key|secret_key|password|passwd)(?<!\\)["\']\s*:\s*(?<!\\)["\'])([A-Za-z0-9._~+/=-]{8,})((?<!\\)["\'])',
         lambda m: m.group(0) if m.group(2).strip().startswith(("$", "!", "[REDACTED")) else f"{m.group(1)}[REDACTED_SECRET]{m.group(3)}",
         out,
         flags=re.I,

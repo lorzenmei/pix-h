@@ -14,7 +14,11 @@
 .dsw-bridge-form input { min-width: 0; width: 100%; }
 .dsw-bridge [role=alert] { color: var(--dsw-alias-danger, #e15252); }
 .dsw-phone-native { display: grid; gap: 14px; font-size: 13px; }
-.dsw-phone-step { display: grid; gap: 8px; }
+.dsw-phone-step { display: grid; gap: 8px; min-width: 0; }
+.dsw-provider-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; border-top: 1px solid var(--dsw-alias-border, #7776); padding-top: 8px; }
+.dsw-provider-row .dsw-phone-check { min-width: 6rem; }
+.dsw-provider-row .dsw-btn-secondary { padding: 2px 7px; min-width: 26px; }
+.dsw-provider-row a { margin-inline-start: auto; color: inherit; text-decoration: underline; }
 .dsw-phone-step-title { color: var(--dsw-alias-text); font-weight: 500; }
 .dsw-phone-urls { font-family: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace; font-size: 12.5px; line-height: 1.5; resize: none; background: var(--dsw-alias-code-bg); color: var(--dsw-alias-text); }
 .dsw-phone-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

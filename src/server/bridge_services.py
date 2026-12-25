@@ -13,6 +13,8 @@ import unicodedata
 from uuid import uuid4
 
 import config_store
+import tunnel_providers
+import tunnel_routing
 from i18n import L
 from bridge_tunnel import BridgeTunnel, valid_phone_token
 from feishu_bridge import FeishuBridge
@@ -200,9 +202,13 @@ class BridgeServices:
         self._phone_state_seq = 0
         self._closed = False
         self._lan_ips = []
-        self._last_feishu_tunnel_notice: tuple[str, str, int] | None = None
-        self._pending_feishu_tunnel_key: tuple[str, str, int] | None = None
+        self._last_feishu_tunnel_notice: tuple[str, str, str] | None = None
+        self._pending_feishu_tunnel_key: tuple[str, str, str] | None = None
+        self._tunnel_day_task: asyncio.Task | None = None
+        self._notice_retry_at = 0.0
         self._feishu_tunnel_notice: asyncio.Task | None = None
+        self._feishu_verify_task: asyncio.Task | None = None
+        self._feishu_verify_failed_key = ''
         self._autostart_task: asyncio.Task | None = None
 
     @staticmethod
@@ -278,11 +284,33 @@ class BridgeServices:
             task.cancel()
 
     def _on_tunnel_url(self, _origin: str) -> None:
+        if self._closed:
+            return
         self._maybe_notify_feishu_tunnel()
+        if not self._tunnel_day_task or self._tunnel_day_task.done():
+            self._tunnel_day_task = asyncio.create_task(self._watch_notice_day())
+
+    async def _watch_notice_day(self):
+        # Re-read the local calendar after sleep/resume; no dependence on a
+        # particular vendor's refresh cycle, or on the length of a process run.
+        while not self._closed and self.tunnel.state in ('running', 'starting'):
+            await asyncio.sleep(60)
+            if not self._closed and self._public_pairing_url():
+                self._maybe_notify_feishu_tunnel()
+
+    async def _stop_tunnel(self):
+        self._cancel_feishu_tunnel_notice()
+        self._cancel_feishu_verify()
+        if self._tunnel_day_task:
+            self._tunnel_day_task.cancel()
+            await asyncio.gather(self._tunnel_day_task, return_exceptions=True)
+            self._tunnel_day_task = None
+        await self.tunnel.stop()
 
     def _public_pairing_url(self) -> str:
         phone = self.phone
         if (self._active(phone) and self.tunnel.state == 'running' and self.tunnel.url
+                and (not self.tunnel.router or self.tunnel.router.url == self.tunnel.url)
                 and valid_phone_token(phone.token)):
             return f'{self.tunnel.url}/?token={phone.token}'
         return ''
@@ -293,11 +321,22 @@ class BridgeServices:
         if not full or not bridge:
             return
         cycle = self.tunnel.refresh_cycle
-        key = (bridge.pairing_key, full, cycle)
-        if key == self._last_feishu_tunnel_notice:
+        key = (bridge.pairing_key, full, time.strftime('%Y-%m-%d'))
+        if key != self._pending_feishu_tunnel_key:
+            self._cancel_feishu_tunnel_notice()
+            self._notice_retry_at = 0.0
+        if key == self._last_feishu_tunnel_notice or time.time() < self._notice_retry_at:
             return
         if (key == self._pending_feishu_tunnel_key and self._feishu_tunnel_notice
                 and not self._feishu_tunnel_notice.done()):
+            return
+        # Only the latest delivered link is recorded: A → B → A must notify on return.
+        if self._tunnel_notice_sent_today(full, bridge.pairing_key):
+            return
+        if not bridge.notify_pairing:
+            # Plan A: try to rebuild the pairing proof via an outbound p2p check
+            # instead of silently dropping the notice. Commands stay gated on live p2p.
+            self._schedule_feishu_outbound_verify(bridge)
             return
 
         def still_current():
@@ -330,7 +369,7 @@ class BridgeServices:
                 except RuntimeError:
                     pass  # The host loop was already shut down.
 
-            title = '公网隧道已刷新' if cycle else '公网隧道已就绪'
+            title = '公网隧道已刷新' if cycle or self._last_feishu_tunnel_notice else '公网隧道已就绪'
             bridge._queue_guarded_text(
                 f'Pix-H · {title}\n点击下方链接打开手机端。链接含配对码，请勿转发。\n{full}',
                 lambda: not result.cancelled() and still_current(), on_result, request_id)
@@ -345,8 +384,11 @@ class BridgeServices:
                     return
                 if await deliver_once(request_id):
                     if still_current():
-                        self._last_feishu_tunnel_notice = key
+                        self._last_feishu_tunnel_notice = (*key[:2], time.strftime('%Y-%m-%d'))
+                        self._record_tunnel_notice(full, bridge.pairing_key)
                     return
+            self._notice_retry_at = time.time() + 900
+            bridge.bridgeNotice.emit('手机端链接发送失败，15 分钟后重试。')
 
         self._cancel_feishu_tunnel_notice()
         self._pending_feishu_tunnel_key = key
@@ -357,6 +399,83 @@ class BridgeServices:
         self._pending_feishu_tunnel_key = None
         if task is not None and not task.done():
             task.cancel()
+
+    def _tunnel_notice_sent_today(self, full: str, pairing_key: str) -> bool:
+        rec = config_store.load_pix_config().get('feishu_tunnel_notice')
+        if not isinstance(rec, dict):
+            return False
+        return (rec.get('day') == time.strftime('%Y-%m-%d')
+                and rec.get('pairing_key') == pairing_key
+                and rec.get('url_sha') == hashlib.sha256(full.encode('utf-8')).hexdigest())
+
+    def _record_tunnel_notice(self, full: str, pairing_key: str) -> None:
+        record = {'day': time.strftime('%Y-%m-%d'), 'pairing_key': pairing_key,
+                  'url_sha': hashlib.sha256(full.encode('utf-8')).hexdigest(), 'at': time.time()}
+
+        def remember(cfg):
+            cfg['feishu_tunnel_notice'] = record
+        try:
+            config_store.update_pix_config(remember)
+        except OSError:
+            pass  # Delivery already succeeded; a missing record only risks one repeat.
+
+    def _feishu_tunnel_notice_state(self) -> str:
+        full = self._public_pairing_url()
+        if not full:
+            return 'idle'
+        bridge = self.feishu
+        if bridge is not None and self._tunnel_notice_sent_today(full, bridge.pairing_key):
+            return 'sent'
+        if self._feishu_verify_task is not None and not self._feishu_verify_task.done():
+            return 'verifying'
+        if bridge is not None and bridge.notify_pairing:
+            return 'failed' if self._notice_retry_at > time.time() else 'pending'
+        return 'awaiting-chat'
+
+    def _cancel_feishu_verify(self):
+        task, self._feishu_verify_task = self._feishu_verify_task, None
+        if task is not None and not task.done():
+            task.cancel()
+
+    def _schedule_feishu_outbound_verify(self, bridge) -> None:
+        if self._closed or bridge is not self.feishu:
+            return
+        if self._feishu_verify_task is not None and not self._feishu_verify_task.done():
+            return
+        if self._feishu_verify_failed_key == bridge.pairing_key:
+            return  # Already attempted this run; wait for a live inbound p2p message.
+
+        async def run():
+            try:
+                ok = await asyncio.to_thread(bridge.verify_p2p_outbound)
+            except Exception:  # noqa: BLE001
+                ok = False
+            if self._closed or bridge is not self.feishu:
+                return
+            if ok:
+                self._remember_outbound_proof(bridge)
+                self._maybe_notify_feishu_tunnel()
+            else:
+                self._feishu_verify_failed_key = bridge.pairing_key
+                bridge.bridgeNotice.emit(
+                    '📱 公网隧道已就绪，但飞书私聊尚未验证。请在机器人私聊发送一条消息（如 /status）以接收手机端链接。')
+        self._feishu_verify_task = asyncio.create_task(run())
+
+    def _remember_outbound_proof(self, bridge) -> None:
+        # Outbound proof only enables the pairing notice; it never sets authorized,
+        # so remote commands/cards still require a live inbound p2p message.
+        bridge._cfg['verified_p2p'] = bridge.pairing_key
+
+        def remember(cfg):
+            feishu = cfg.get('feishu')
+            if (isinstance(feishu, dict) and feishu.get('enabled') is True
+                    and config_store._market_native_enabled(cfg, FEISHU)
+                    and _feishu_pairing_key(feishu) == bridge.pairing_key):
+                feishu['verified_p2p'] = bridge.pairing_key
+        try:
+            config_store.update_pix_config(remember)
+        except OSError:
+            pass  # In-memory proof still permits this run's notice.
 
     def snapshot(self):
         cfg = config_store.load_pix_config()
@@ -374,7 +493,9 @@ class BridgeServices:
         feishu_enabled = config_store._market_native_enabled(cfg, FEISHU)
         tunnel_url = self._public_pairing_url()
         cpolar_exe = find_cpolar()
+        bound = cpolar_bound()
         saved_tok = str(cfg.get('cpolar_authtoken') or '').strip()
+        routing = tunnel_routing.snapshot(self.tunnel, cfg, bool(cpolar_exe), bool(bound or saved_tok))
         return {
             # Retain legacy keys for old renditions of the market UI.
             'phone': phone_running, 'url': addresses[0]['url'] if addresses else '',
@@ -390,11 +511,12 @@ class BridgeServices:
                 'urls': [a['url'] for a in addresses],
             },
             'tunnel': {
-                'tool': 'cpolar',
+                'tool': routing['active'] or routing['order'][0],
+                'routing': routing,
                 'available': cpolar_exe is not None,
                 'exePath': cpolar_exe or '',
-                'bound': cpolar_bound(),
-                'authtoken': saved_tok,
+                'bound': bound,
+                'authtoken': '' if routing['smart'] else saved_tok,
                 'tokenSaved': bool(saved_tok),
                 'autostart': bool(cfg.get('phone_tunnel_autostart', True)),
                 'hasLocalPkg': self._cpolar_pkg_dir().is_dir(),
@@ -408,7 +530,8 @@ class BridgeServices:
                               'appId': str(feishu.get('app_id') or ''),
                               'chatId': str(feishu.get('chat_id') or ''),
                               'secretSaved': bool(feishu.get('app_secret')),
-                              'notifyTask': feishu.get('notify_task') is True},
+                              'notifyTask': feishu.get('notify_task') is True,
+                              'tunnelNotice': self._feishu_tunnel_notice_state()},
         }
 
     async def control(self, data):
@@ -416,10 +539,24 @@ class BridgeServices:
             raise ValueError('无效的远程桥请求')
         kind = data.get('plugin')
         scope = data.get('scope')
-        if kind not in (PHONE, FEISHU) or scope not in (None, 'tunnel', 'cpolar-bind', 'apply', 'cpolar-pkg'):
+        if kind not in (PHONE, FEISHU) or scope not in (None, 'tunnel', 'tunnel-routing', 'cpolar-bind', 'apply', 'cpolar-pkg'):
             raise ValueError('未知远程桥')
-        if scope in ('tunnel', 'cpolar-bind', 'apply', 'cpolar-pkg') and kind != PHONE:
-            raise ValueError('仅手机监控端支持 cpolar 公网隧道')
+        if scope and kind != PHONE:
+            raise ValueError('仅手机监控端支持公网隧道')
+        if scope == 'tunnel-routing':
+            async with self._lock:
+                if self._closed or not config_store.get_market_native_enabled(PHONE):
+                    raise ValueError('请先启用手机监控插件')
+                # Reject invalid input before interrupting a working route. Stop
+                # the old clients before persisting removal of consent.
+                tunnel_providers.save_settings(dict(config_store.load_pix_config()), data)
+                running = self.tunnel.state in ('starting', 'running')
+                if running or self.tunnel.state == 'error':
+                    await self._stop_tunnel()
+                config_store.update_pix_config(lambda cfg: tunnel_providers.save_settings(cfg, data))
+                if running and self.phone and self.phone.running:
+                    self.tunnel.start(self.phone.port, self.phone.token)
+                return self.snapshot()
         if scope == 'cpolar-pkg':
             pkg_dir = self._cpolar_pkg_dir()
             if pkg_dir.is_dir() and hasattr(os, 'startfile'):
@@ -451,10 +588,12 @@ class BridgeServices:
                     self._cancel_tunnel_autostart()
                     if not self.phone or not self.phone.running:
                         raise ValueError('请先启用手机监控端并点击「应用」。')
+                    if data.get('restart') is True:
+                        await self._stop_tunnel()
                     self.tunnel.start(self.phone.port, self.phone.token)
                 else:
                     self._cancel_tunnel_autostart()
-                    await self.tunnel.stop()
+                    await self._stop_tunnel()
             elif kind == PHONE:
                 await self._control_phone(data, on)
             else:
@@ -514,7 +653,7 @@ class BridgeServices:
 
     async def _start_phone_with_fallback(self, port: int, *, save_port: bool = True) -> None:
         if self.tunnel.error == 'cleanup-failed':
-            await self.tunnel.stop()
+            await self._stop_tunnel()
         token = await asyncio.to_thread(load_token)
         if not valid_phone_token(token):
             raise ValueError('手机配对码无效：请在 Pix 配置中清除旧配对码后重试')
@@ -546,7 +685,7 @@ class BridgeServices:
         if not on:
             self._cancel_tunnel_autostart()
             try:
-                await self.tunnel.stop()
+                await self._stop_tunnel()
             finally:
                 if self.phone:
                     self._phone_binding = None
@@ -567,6 +706,7 @@ class BridgeServices:
         if not on:
             config_store.update_pix_config(lambda config: config.update(feishu={**cfg, 'enabled': False}))
             self._cancel_feishu_tunnel_notice()
+            self._cancel_feishu_verify()
             if self.feishu:
                 await asyncio.to_thread(self.feishu.stop)
             return
@@ -588,6 +728,8 @@ class BridgeServices:
 
     async def _start_feishu(self, cfg):
         self._cancel_feishu_tunnel_notice()
+        self._cancel_feishu_verify()
+        self._feishu_verify_failed_key = ''
         if self.feishu and self.feishu.is_running():
             await asyncio.to_thread(self.feishu.stop)
         # New outbox prevents any old queued replies from crossing accounts.
@@ -1146,8 +1288,7 @@ class BridgeServices:
         async with self._lock:
             self._closed = True
             self._cancel_tunnel_autostart()
-            self._cancel_feishu_tunnel_notice()
             try:
-                await self.tunnel.stop()
+                await self._stop_tunnel()
             finally:
                 await asyncio.gather(*(asyncio.to_thread(b.stop) for b in (self.phone, self.feishu) if b))

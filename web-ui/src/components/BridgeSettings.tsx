@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
 import {apiPost} from '../api/client'
 import {tr, useLanguage} from '../i18n'
+import {TunnelRouting, tunnelDiagnostic, type Provider, type Routing, type SaveRouting} from './TunnelRouting'
 import '../styles/bridges.css'
 
 const PHONE = 'pix-phone-monitor'
@@ -14,7 +15,8 @@ export function isBridgePlugin(value: unknown): value is BridgePlugin {
 
 type Address = { scope: 'lan' | 'local'; url: string }
 type Tunnel = {
-  tool?: 'cpolar'
+  tool?: Provider
+  routing?: Routing
   available: boolean
   exePath?: string
   bound: boolean
@@ -27,7 +29,7 @@ type Tunnel = {
   detail?: string
   url: string
 }
-type Feishu = { enabled: boolean; state: 'stopped' | 'connecting' | 'awaiting-chat' | 'connected' | 'disconnected'; appId: string; chatId: string; secretSaved: boolean; notifyTask: boolean; pairingVerification?: 'disabled' | 'not-configured' | 'awaiting-chat' | 'verified' }
+type Feishu = { enabled: boolean; state: 'stopped' | 'connecting' | 'awaiting-chat' | 'connected' | 'disconnected'; appId: string; chatId: string; secretSaved: boolean; notifyTask: boolean; pairingVerification?: 'disabled' | 'not-configured' | 'awaiting-chat' | 'verified'; tunnelNotice?: 'idle' | 'verifying' | 'pending' | 'sent' | 'failed' | 'awaiting-chat' }
 interface Snapshot {
   phone: boolean
   phoneDetails: {
@@ -43,8 +45,9 @@ interface Snapshot {
   downloadUrl?: string
   opened?: string
 }
-type Control = (options: {
+type Control = (options: SaveRouting | {
   start?: boolean
+  restart?: boolean
   scope?: 'tunnel' | 'cpolar-bind' | 'apply' | 'cpolar-pkg'
   port?: string
   enabled?: boolean
@@ -117,7 +120,10 @@ function BridgePanel({plugin, onClose}: BridgeSettingsProps) {
     {!snapshot && !loadError && <p role="status">{tr('正在读取设置', 'Loading settings')}</p>}
     {snapshot && (plugin === PHONE
       ? <PhoneSettings snapshot={snapshot} control={control} busy={busy} onClose={onClose} onRefresh={() => {
-          void fetch(endpoint, {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(s => { if (s) setSnapshot(s) }).catch(() => {})
+          const v = ++version.current
+          void fetch(endpoint, {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(s => {
+            if (s && v === version.current) setSnapshot(s)
+          }).catch(() => {})
         }}/>
       : <>
           <FeishuSettings feishu={snapshot.feishuDetails} control={control} busy={busy}/>
@@ -136,14 +142,8 @@ function PhoneSettings({snapshot, control, busy, onRefresh, onClose}: {
   const [authtoken, setAuthtoken] = useState<string>(() => tunnel.authtoken || '')
   const [statusMsg, setStatusMsg] = useState('')
   const [remoteMsg, setRemoteMsg] = useState('')
-  const lastCopiedTunnel = useRef('')
-
-  useEffect(() => {
-    if (tunnel.url && tunnel.url !== lastCopiedTunnel.current) {
-      lastCopiedTunnel.current = tunnel.url
-      void navigator.clipboard.writeText(tunnel.url).catch(() => {})
-    }
-  }, [tunnel.url])
+  const smart = tunnel.routing?.smart
+  useEffect(() => {setStatusMsg('')}, [tunnel.url])
 
   const urls = info.urls?.length ? info.urls : info.addresses.map(a => a.url)
   const urlText = phone
@@ -153,12 +153,13 @@ function PhoneSettings({snapshot, control, busy, onRefresh, onClose}: {
   const tunnelOn = Boolean(phone && tunnel.state === 'running' && tunnel.url)
   const tunnelPending = tunnel.state === 'starting' || tunnel.state === 'stopping'
   const tunnelErrorMap: Record<string, string> = {
-    'not-installed': tr('未检测到 cpolar，请先完成第 2 步安装后再点「重检状态」', 'cpolar not detected. Install it in step 2 and click Recheck.'),
-    'cpolar-notbound': tr('cpolar 还未绑定账号 — 第 3 步粘贴 authtoken 点「绑定」后再启动', 'cpolar is not bound yet. Paste authtoken in step 3 and click Bind first.'),
+    'not-installed': smart ? tr('请检查所选服务商的安装状态。', 'Check installation of selected providers.') : tr('未检测到 cpolar，请先完成第 2 步安装后再点「重检状态」', 'cpolar not detected. Install it in step 2 and click Recheck.'),
+    'cpolar-notbound': tr('cpolar 还未绑定账号 — 第 2 步粘贴 authtoken 点「绑定」后再启动', 'cpolar is not bound yet. Paste authtoken in step 2 and click Bind first.'),
+    'routing-failed': tr('隧道调度失败，请检查已保存的隧道设置。', 'Tunnel routing failed. Check saved tunnel settings.'),
     'startup-timeout': tr('公网隧道进程已启动，但未能取得公网地址。', 'Tunnel started but did not obtain a public URL.'),
-    'launch-failed': tr('隧道进程启动失败 — 请检查 cpolar 安装路径', 'Failed to launch cpolar — check installation path'),
-    'exited': tr('cpolar 隧道进程已退出，请检查网络或账号状态。', 'cpolar tunnel exited. Check network or account status.'),
-    'cleanup-failed': tr('未能结束 cpolar，请重试停止或在系统任务管理器结束进程。', 'Could not stop cpolar. Retry Stop or end it in Task Manager.'),
+    'launch-failed': tr('隧道进程启动失败，请检查安装路径。', 'Failed to launch tunnel. Check the installation path.'),
+    'exited': tr('隧道进程已退出，请检查网络或账号状态。', 'Tunnel exited. Check network or account status.'),
+    'cleanup-failed': tr('未能结束隧道，请重试停止或在系统任务管理器结束进程。', 'Could not stop tunnel. Retry Stop or end it in Task Manager.'),
   }
 
   async function copyText(text: string, okMsg: string) {
@@ -167,7 +168,7 @@ function PhoneSettings({snapshot, control, busy, onRefresh, onClose}: {
       await navigator.clipboard.writeText(text)
       setStatusMsg(okMsg)
     } catch {
-      setStatusMsg(text)
+      setStatusMsg(tr('复制失败，请选中地址手动复制。', 'Copy failed. Select the URL and copy it manually.'))
     }
   }
 
@@ -222,48 +223,58 @@ function PhoneSettings({snapshot, control, busy, onRefresh, onClose}: {
     </div>
 
     <div className="dsw-phone-step">
-      <div className="dsw-phone-step-title">{tr('第 2 步 · 出门用流量：安装 cpolar（只在电脑跑，手机免装任何 App）', 'Step 2 · Cellular access: install cpolar (PC only)')}</div>
-      <div className="dsw-phone-row dsw-phone-between">
-        <span className="dsw-phone-path" role="status">
-          {tunnel.available
-            ? `${tr('✓ 已安装', '✓ Installed')}: ${tunnel.exePath || 'cpolar'}`
-            : tr('○ 未检测到 cpolar — 点「获取安装包」安装后再「重检状态」', '○ cpolar not detected — install then click Recheck')}
-        </span>
-        <div className="dsw-phone-row">
-          <button type="button" className="dsw-btn-secondary" disabled={busy} onClick={() => void openPkg()}>{tr('获取安装包', 'Get installer')}</button>
-          <button type="button" className="dsw-btn-secondary" disabled={busy} onClick={onRefresh}>{tr('重检状态', 'Recheck')}</button>
+      <div className="dsw-phone-step-title">{tr('第 2 步 · 公网访问：在电脑上安装并配置隧道', 'Step 2 · Public access: install and configure a tunnel on this computer')}</div>
+      <TunnelRouting routing={tunnel.routing} busy={busy} port={info.port || info.configPort}
+        save={async options => { setRemoteMsg(''); return Boolean(await control(options)) }}>
+        <div className="dsw-phone-row dsw-phone-between">
+          <span className="dsw-phone-path" role="status">
+            {tunnel.available
+              ? `${tr('✓ 已安装', '✓ Installed')}: ${tunnel.exePath || 'cpolar'}`
+              : tr('○ 未检测到 cpolar — 点「获取安装包」安装后再「重检状态」', '○ cpolar not detected — install then click Recheck')}
+          </span>
+          <div className="dsw-phone-row">
+            <button type="button" className="dsw-btn-secondary" disabled={busy} onClick={() => void openPkg()}>{tr('获取安装包', 'Get installer')}</button>
+            <button type="button" className="dsw-btn-secondary" disabled={busy} onClick={onRefresh}>{tr('重检状态', 'Recheck')}</button>
+          </div>
         </div>
-      </div>
-      <div className="dsw-muted">{tr('双击 msi 一路下一步安装；装完点「重检状态」', 'Run the msi installer, then click Recheck')}</div>
+        <div className="dsw-muted">{tr('双击 msi 一路下一步安装；装完点「重检状态」', 'Run the msi installer, then click Recheck')}</div>
+        <div>{tr('注册 cpolar.com → 官网“验证”页复制 authtoken → 粘贴绑定', 'Register at cpolar.com → copy authtoken → Bind')}</div>
+        <div className="dsw-phone-row">
+          <input type="password" className="dsw-input dsw-phone-token" value={authtoken} onChange={e => setAuthtoken(e.target.value)}
+            placeholder={tr('粘贴 authtoken', 'Paste authtoken')} autoComplete="new-password" maxLength={256} disabled={busy}/>
+          <button type="button" className="dsw-btn-secondary" disabled={busy} onClick={() => void bindToken()}>{tr('绑定', 'Bind')}</button>
+        </div>
+      </TunnelRouting>
     </div>
 
     <div className="dsw-phone-step">
-      <div className="dsw-phone-step-title">{tr('第 3 步 · 注册 cpolar.com → 官网“验证”页复制 authtoken → 粘贴绑定 → 启动隧道', 'Step 3 · Register cpolar.com → copy authtoken → Bind → Start tunnel')}</div>
-      <div className="dsw-phone-row">
-        <input className="dsw-input dsw-phone-token" value={authtoken} onChange={e => setAuthtoken(e.target.value)}
-          placeholder={tr('粘贴 authtoken', 'Paste authtoken')} autoComplete="off" maxLength={256} disabled={busy}/>
-        <button type="button" className="dsw-btn-secondary" disabled={busy} onClick={() => void bindToken()}>{tr('绑定', 'Bind')}</button>
-      </div>
+      <div className="dsw-phone-step-title">{tr('第 3 步 · 启动公网隧道', 'Step 3 · Start public tunnel')}</div>
       <div className="dsw-phone-row">
         <button type="button" className={tunnelOn || tunnelPending ? 'dsw-btn-secondary' : 'dsw-btn-primary'}
           disabled={busy || (!tunnelOn && !tunnelPending && !info.enabled)} onClick={() => void toggleTunnel()}>
           {tunnelOn || tunnelPending ? tr('停止公网隧道', 'Stop public tunnel') : tr('启动公网隧道', 'Start public tunnel')}
         </button>
+        {tunnel.routing && <button type="button" className="dsw-btn-secondary" disabled={busy || tunnel.state === 'stopping' || !info.enabled}
+          onClick={() => {setRemoteMsg(''); void control({scope: 'tunnel', start: true, restart: true})}}>
+          {tr('重连', 'Reconnect')}
+        </button>}
         <button type="button" className="dsw-btn-secondary" disabled={!tunnelOn}
           onClick={() => void copyText(tunnel.url, tr('✓ 已复制公网地址，手机流量打开即用', '✓ Public URL copied'))}>
           {tr('复制公网地址', 'Copy public URL')}
         </button>
       </div>
       {remoteMsg && <div className="dsw-phone-remote" role="status">{remoteMsg}</div>}
-      {!remoteMsg && tunnel.error && <div className="dsw-phone-remote" role="alert">
-        ⚠ {tunnelErrorMap[tunnel.error] ?? tunnel.error}{tunnel.detail ? `（${tunnel.detail}）` : ''}
+      {tunnel.error && <div className="dsw-phone-remote" role="alert">
+        ⚠ {tunnelErrorMap[tunnel.error] ?? tunnel.error}{tunnel.detail ? `（${tunnelDiagnostic(tunnel.detail)}）` : ''}
       </div>}
       {!remoteMsg && !tunnel.error && tunnelPending && <div className="dsw-phone-remote" role="status">
-        {tunnel.detail || tr('隧道启动中 (首次约 3-8 秒)', 'Tunnel starting (3–8s)')}
+        {tunnel.detail ? tunnelDiagnostic(tunnel.detail) : tunnel.state === 'stopping'
+          ? tr('隧道停止中', 'Stopping tunnel') : smart ? tr('正在检测公网隧道', 'Checking public tunnels')
+          : tr('隧道启动中 (首次约 3-8 秒)', 'Tunnel starting (3–8s)')}
       </div>}
-      {!remoteMsg && !tunnel.error && tunnelOn && <div className="dsw-phone-remote dsw-phone-ok" role="status">
-        <div>{tr('✓ 公网地址已生成并自动复制:', '✓ Public URL ready & copied:')} {tunnel.url}</div>
-        <div>{tr('手机开流量打开它即可(地址已含配对码)', 'Open it on mobile data (includes pairing token)')}</div>
+      {tunnelOn && <div className="dsw-phone-remote dsw-phone-ok" role="status">
+        <div>{tr('当前公网地址：', 'Current public URL:')} {tunnel.url}</div>
+        <div>{tr('请手动复制到手机浏览器，换址后需重新复制。链接含配对码，请勿转发。', 'Copy to your phone browser again if the URL changes. Keep this pairing link private.')}</div>
       </div>}
     </div>
 
@@ -279,7 +290,7 @@ function PhoneSettings({snapshot, control, busy, onRefresh, onClose}: {
       </label>
       <label className="dsw-phone-check">
         <input type="checkbox" checked={autostart} onChange={e => setAutostart(e.target.checked)} disabled={busy}
-          title={tr('pix 启动后自动拉起公网隧道; 配对码与 cpolar 授权均已持久化, 无需重新配置', 'Auto-start public tunnel on launch')}/>
+          title={tr('Pix 启动后按已保存的设置开启公网隧道', 'Auto-start public tunnel on launch')}/>
         <span>{tr('启动时自动开公网隧道', 'Auto-start public tunnel on launch')}</span>
       </label>
       <div className="dsw-phone-bottom-actions">
@@ -315,8 +326,11 @@ function FeishuSettings({feishu, control, busy}: {feishu: Feishu; control: Contr
       <p>{tr('不需要公网隧道。指定的飞书单聊可控制桌面当前会话，其他会话不能绑定或发指令。', 'No public tunnel is needed. Only the specified Feishu direct chat can control the selected desktop conversation; other chats cannot pair or send commands.')}</p>
       {!feishu.enabled && <p role="status">{tr('请先在 Pix 原生插件市场启用飞书远程桥。', 'Enable Feishu Bridge in the Pix native plugin market first.')}</p>}
       <p role="status">{status[feishu.state]}</p>
-      {feishu.pairingVerification === 'awaiting-chat' && <p role="status">{tr('请在已配置的机器人私聊发送一次 /status。验证会保留，之后 Pix-H 重启并取得公网地址时会自动发送链接。', 'Send /status once in the configured bot DM. Pix-H remembers the verification and sends the public link when the tunnel is ready after restart.')}</p>}
-      {feishu.pairingVerification === 'verified' && <p role="status">{tr('私聊已验证。启动后公网隧道就绪时发送手机端链接，每 24 小时刷新成功后再发一次。链接含配对码，请勿转发。此功能不受任务通知开关影响。', 'Direct chat verified. The phone link is sent on startup when the tunnel is ready and after each successful 24-hour refresh, independently of task notifications. Keep this pairing link private.')}</p>}
+      {feishu.pairingVerification === 'awaiting-chat' && <p role="status">{tr('正在尝试自动验证私聊。若应用无读取会话权限，请在已配置的机器人私聊发送一次 /status。验证会保留，无需每次重启后重新验证。', 'Trying to verify the direct chat automatically. If the app lacks chat-read permission, send /status once in the configured bot DM. Verification is remembered across restarts.')}</p>}
+      {feishu.pairingVerification === 'verified' && <p role="status">{tr('私聊已验证。公网隧道就绪后发送手机端链接，同一地址每个自然日发送一次，重启不重复；公网地址变更时会另发新链接。链接含配对码，请勿转发。此功能不受任务通知开关影响。', 'Direct chat verified. The phone link is sent when the tunnel is ready, once per calendar day for an unchanged URL, even across restarts. A new link is sent whenever the public URL changes. Keep this pairing link private. Independent of task notifications.')}</p>}
+      {feishu.tunnelNotice === 'verifying' && <p role="status">{tr('正在验证飞书私聊，以便发送手机端链接。', 'Verifying the Feishu direct chat for phone link delivery.')}</p>}
+      {feishu.tunnelNotice === 'failed' && <p role="alert">{tr('手机端链接发送失败，15 分钟后自动重试。', 'Phone link delivery failed. Retrying in 15 minutes.')}</p>}
+      {feishu.tunnelNotice === 'sent' && <p role="status">{tr('✓ 今日手机端链接已发送到授权私聊。', '✓ Today’s phone link has been sent to the authorized direct chat.')}</p>}
       <label className="dsw-bridge-consent">
         <input type="checkbox" checked={notifyEnabled} onChange={e => setNotifyTask(e.target.checked)} disabled={busy || !feishu.enabled}/>
         {tr('推送任务完成通知', 'Send task completion notifications')}
