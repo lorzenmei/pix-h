@@ -29,6 +29,7 @@ import sys
 import threading
 import time
 import types
+import urllib.error
 import urllib.request
 
 from host_events import Event
@@ -471,15 +472,23 @@ class FeishuBridge:
         if text:
             self._out_q.put(("text", json.dumps({"text": text}, ensure_ascii=False)))
 
-    def _queue_guarded_text(self, text, send_if, on_result, request_id) -> None:
-        """Queue a sensitive notice and report whether Feishu accepted it."""
-        self._out_q.put(("text", json.dumps({"text": text}, ensure_ascii=False), send_if, on_result, request_id))
+    def _queue_tunnel_card(self, url, send_if, on_result, request_id) -> None:
+        """Use the existing green card renderer, but retain the sensitive send guard."""
+        content = self._card_content(
+            '🌐 公网隧道已就绪(手机流量可用)',
+            f'手机浏览器打开以下地址即可远程监控 Pix-H（地址含配对码，请勿外传）：\n{url}',
+            'ok', None)
+        self._out_q.put(('interactive', content, send_if, on_result, request_id))
 
     def reply_card(self, title: str, body: str, color: str = "info",
                    buttons: list[tuple[str, str]] | None = None) -> None:
         """发送交互卡片(lark_md 渲染, 手机端展示更清晰)。
 
         buttons: [(标签, 指令)] — 点击后经卡片回传事件转回指令路由(L2 交互)。"""
+        self._out_q.put(('interactive', self._card_content(title, body, color, buttons)))
+
+    @staticmethod
+    def _card_content(title, body, color, buttons) -> str:
         elements: list[dict] = [{"tag": "div",
                                  "text": {"tag": "lark_md", "content": body}}]
         for label, cmd in (buttons or []):
@@ -495,7 +504,7 @@ class FeishuBridge:
                        "title": {"tag": "plain_text", "content": title}},
             "elements": elements,
         }
-        self._out_q.put(("interactive", json.dumps(card, ensure_ascii=False)))
+        return json.dumps(card, ensure_ascii=False)
 
     def reply_long(self, text: str, limit: int = 3800) -> None:
         """长文本分片发送(完整结果用): 优先在换行处断开, 超一片时加 (i/n) 标记。"""
@@ -614,18 +623,15 @@ class FeishuBridge:
             return False, str(e)
 
     def verify_p2p_outbound(self) -> bool:
-        """出站校验: 仅当飞书官方接口确认该 chat 为机器人所在单聊(p2p)时返回 True。
-
-        用于在缺少入站私聊事件时重建「配对通知」凭证, 不放开命令/卡片授权。
-        任何错误、非 p2p、无权限都返回 False(绝不据此发送含配对码的链接)。
-        需要应用具备读取会话信息权限(im:chat / im:chat:readonly); 无权限时
-        返回 False, 由调用方回退到等待入站私聊验证。
-        """
+        """Best effort only: a chat query may be unavailable for direct chats."""
+        self.verification_error = ''
         chat_id = self._chat_id
         if not chat_id:
             return False
+        stage = 'auth'
         try:
             token = self._fetch_token()
+            stage = 'chat'
             req = urllib.request.Request(
                 f"{FEISHU_API}/im/v1/chats/{chat_id}",
                 headers={"Authorization": f"Bearer {token}"})
@@ -633,12 +639,25 @@ class FeishuBridge:
                 data = json.loads(resp.read().decode("utf-8"))
             code = data.get("code")
             if type(code) is not int or code != 0:
-                _log(f"VERIFY_P2P reject chat={chat_id[:16]} code={code}")
-                return False
-            mode = (data.get("data") or {}).get("chat_mode")
-            ok = mode == "p2p"
-            _log(f"VERIFY_P2P {'ok' if ok else 'not-p2p'} chat={chat_id[:16]} mode={mode}")
-            return ok
-        except Exception as e:  # noqa: BLE001 — 校验失败一律视为未验证
-            _log(f"VERIFY_P2P error chat={chat_id[:16]}: {type(e).__name__}")
-            return False
+                self.verification_error = f'API {code}' if type(code) is int else 'invalid-response'
+            else:
+                info = data.get('data') or {}
+                if info.get('chat_mode') == 'p2p' and info.get('chat_id', chat_id) == chat_id:
+                    _log('VERIFY_P2P ok')
+                    return True
+                self.verification_error = 'not-p2p'
+        except urllib.error.HTTPError as exc:
+            # Never write raw response content (can reflect credentials/identifiers).
+            self.verification_error = f'HTTP {exc.code}'
+            try:
+                code = json.loads(exc.read(8192)).get('code')
+                if type(code) is int:
+                    self.verification_error += f' / API {code}'
+            except (OSError, ValueError, AttributeError):
+                pass
+            finally:
+                exc.close()
+        except Exception as exc:  # noqa: BLE001
+            self.verification_error = type(exc).__name__
+        _log(f'VERIFY_P2P blocked stage={stage} reason={self.verification_error}; waiting for configured DM')
+        return False

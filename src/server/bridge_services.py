@@ -101,6 +101,7 @@ class _AuthorizedFeishu(FeishuBridge):
 
     def configure(self, cfg):
         self._verified_chat_id = ''
+        self.verification_error = ''
         super().configure(cfg)
         self.pairing_key = _feishu_pairing_key(cfg)
 
@@ -128,8 +129,16 @@ class _AuthorizedFeishu(FeishuBridge):
                 self.chatBound.emit(self.chat_id)
             super()._on_message_event(ev)
 
-    def _on_p2p_entered_event(self, _ev):
-        return  # Only the locally configured, independently verified ID is accepted.
+    def _on_p2p_entered_event(self, ev):
+        # Feishu sends this specific WS event only for a user entering a bot DM.
+        # Never auto-bind a destination or authorize commands on entry alone.
+        operator = ev.get('operator_id')
+        if (not self._stopped and self.chat_id and ev.get('chat_id') == self.chat_id
+                and isinstance(operator, dict) and isinstance(operator.get('open_id'), str)
+                and re.fullmatch(r'ou_[A-Za-z0-9_-]+', operator['open_id'])
+                and ev.get('chat_type', 'p2p') == 'p2p' and not self.notify_pairing):
+            self._cfg['verified_p2p'] = self.pairing_key
+            self.chatBound.emit(self.chat_id)
 
     def _run_status_card_action(self, ev):
         if not self.authorized or not isinstance(ev, dict):
@@ -209,6 +218,7 @@ class BridgeServices:
         self._feishu_tunnel_notice: asyncio.Task | None = None
         self._feishu_verify_task: asyncio.Task | None = None
         self._feishu_verify_failed_key = ''
+        self._verify_retry_at = 0.0
         self._autostart_task: asyncio.Task | None = None
 
     @staticmethod
@@ -315,23 +325,24 @@ class BridgeServices:
             return f'{self.tunnel.url}/?token={phone.token}'
         return ''
 
-    def _maybe_notify_feishu_tunnel(self) -> None:
+    def _maybe_notify_feishu_tunnel(self, *, force=False) -> None:
         bridge = self.feishu
         full = self._public_pairing_url()
-        if not full or not bridge:
+        if not full or not self._active(bridge):
             return
-        cycle = self.tunnel.refresh_cycle
+        if force and not bridge.authorized:
+            return
         key = (bridge.pairing_key, full, time.strftime('%Y-%m-%d'))
         if key != self._pending_feishu_tunnel_key:
             self._cancel_feishu_tunnel_notice()
             self._notice_retry_at = 0.0
-        if key == self._last_feishu_tunnel_notice or time.time() < self._notice_retry_at:
+        if not force and (key == self._last_feishu_tunnel_notice or time.time() < self._notice_retry_at):
             return
         if (key == self._pending_feishu_tunnel_key and self._feishu_tunnel_notice
                 and not self._feishu_tunnel_notice.done()):
             return
         # Only the latest delivered link is recorded: A → B → A must notify on return.
-        if self._tunnel_notice_sent_today(full, bridge.pairing_key):
+        if not force and self._tunnel_notice_sent_today(full, bridge.pairing_key):
             return
         if not bridge.notify_pairing:
             # Plan A: try to rebuild the pairing proof via an outbound p2p check
@@ -343,7 +354,7 @@ class BridgeServices:
             # Recheck just before posting as well: the outbox may have waited
             # behind other messages while the tunnel or recipient changed.
             if (bridge is not self.feishu or not self._active(bridge) or not bridge.notify_pairing
-                    or self.tunnel.refresh_cycle != cycle or self._public_pairing_url() != full):
+                    or self._public_pairing_url() != full):
                 return False
             cfg = config_store.load_pix_config()
             feishu = _feishu_config(cfg)
@@ -369,10 +380,8 @@ class BridgeServices:
                 except RuntimeError:
                     pass  # The host loop was already shut down.
 
-            title = '公网隧道已刷新' if cycle or self._last_feishu_tunnel_notice else '公网隧道已就绪'
-            bridge._queue_guarded_text(
-                f'Pix-H · {title}\n点击下方链接打开手机端。链接含配对码，请勿转发。\n{full}',
-                lambda: not result.cancelled() and still_current(), on_result, request_id)
+            bridge._queue_tunnel_card(
+                full, lambda: not result.cancelled() and still_current(), on_result, request_id)
             return await result
 
         async def deliver():
@@ -385,6 +394,7 @@ class BridgeServices:
                 if await deliver_once(request_id):
                     if still_current():
                         self._last_feishu_tunnel_notice = (*key[:2], time.strftime('%Y-%m-%d'))
+                        self._notice_retry_at = 0.0
                         self._record_tunnel_notice(full, bridge.pairing_key)
                     return
             self._notice_retry_at = time.time() + 900
@@ -424,7 +434,9 @@ class BridgeServices:
         if not full:
             return 'idle'
         bridge = self.feishu
-        if bridge is not None and self._tunnel_notice_sent_today(full, bridge.pairing_key):
+        if not self._active(bridge):
+            return 'idle'
+        if self._tunnel_notice_sent_today(full, bridge.pairing_key):
             return 'sent'
         if self._feishu_verify_task is not None and not self._feishu_verify_task.done():
             return 'verifying'
@@ -442,40 +454,25 @@ class BridgeServices:
             return
         if self._feishu_verify_task is not None and not self._feishu_verify_task.done():
             return
-        if self._feishu_verify_failed_key == bridge.pairing_key:
-            return  # Already attempted this run; wait for a live inbound p2p message.
+        if self._feishu_verify_failed_key == bridge.pairing_key and time.time() < self._verify_retry_at:
+            return  # A verified WS event bypasses this cooldown immediately.
 
         async def run():
             try:
                 ok = await asyncio.to_thread(bridge.verify_p2p_outbound)
             except Exception:  # noqa: BLE001
                 ok = False
-            if self._closed or bridge is not self.feishu:
+            if not self._active(bridge) or bridge.notify_pairing:
                 return
             if ok:
-                self._remember_outbound_proof(bridge)
-                self._maybe_notify_feishu_tunnel()
+                bridge._cfg['verified_p2p'] = bridge.pairing_key
+                self._on_feishu_verified(bridge)
             else:
                 self._feishu_verify_failed_key = bridge.pairing_key
+                self._verify_retry_at = time.time() + 900
                 bridge.bridgeNotice.emit(
                     '📱 公网隧道已就绪，但飞书私聊尚未验证。请在机器人私聊发送一条消息（如 /status）以接收手机端链接。')
         self._feishu_verify_task = asyncio.create_task(run())
-
-    def _remember_outbound_proof(self, bridge) -> None:
-        # Outbound proof only enables the pairing notice; it never sets authorized,
-        # so remote commands/cards still require a live inbound p2p message.
-        bridge._cfg['verified_p2p'] = bridge.pairing_key
-
-        def remember(cfg):
-            feishu = cfg.get('feishu')
-            if (isinstance(feishu, dict) and feishu.get('enabled') is True
-                    and config_store._market_native_enabled(cfg, FEISHU)
-                    and _feishu_pairing_key(feishu) == bridge.pairing_key):
-                feishu['verified_p2p'] = bridge.pairing_key
-        try:
-            config_store.update_pix_config(remember)
-        except OSError:
-            pass  # In-memory proof still permits this run's notice.
 
     def snapshot(self):
         cfg = config_store.load_pix_config()
@@ -531,6 +528,8 @@ class BridgeServices:
                               'chatId': str(feishu.get('chat_id') or ''),
                               'secretSaved': bool(feishu.get('app_secret')),
                               'notifyTask': feishu.get('notify_task') is True,
+                              'verificationError': self.feishu.verification_error if self._active(self.feishu)
+                              and not self.feishu.notify_pairing else '',
                               'tunnelNotice': self._feishu_tunnel_notice_state()},
         }
 
@@ -741,8 +740,11 @@ class BridgeServices:
         self._maybe_notify_feishu_tunnel()
 
     def _on_feishu_verified(self, bridge):
-        if bridge is not self.feishu or not self._active(bridge) or not bridge.authorized:
+        if bridge is not self.feishu or not self._active(bridge) or not bridge.notify_pairing:
             return
+        self._feishu_verify_failed_key = ''
+        self._verify_retry_at = 0.0
+        bridge.verification_error = ''
 
         def matches(config):
             cfg = _feishu_config(config)
@@ -1189,6 +1191,13 @@ class BridgeServices:
     async def _command(self, bridge, text):
         if not self._active(bridge):
             return
+        if bridge is self.feishu and text.strip().lower() in ('/url', '/tunnel'):
+            if bridge.authorized:
+                if self._public_pairing_url():
+                    self._maybe_notify_feishu_tunnel(force=True)
+                else:
+                    bridge.reply('公网隧道尚未就绪，连接成功后会自动推送。')
+            return
         hub = self.hub
         s = hub.current if hub else None
         matches = getattr(hub, 'matches_current', None)
@@ -1223,7 +1232,7 @@ class BridgeServices:
             await s.send_cmd({'type': 'abort'})
             return
         if action not in ('send', 'steer') or not text.strip() or text.startswith('/'):
-            bridge.reply('支持文本任务、/sa <目标>、/status 和 /stop')
+            bridge.reply('支持文本任务、/sa <目标>、/status、/url 和 /stop')
             return
         if len(text) > 16000:
             bridge.reply('任务过长')

@@ -29,7 +29,7 @@ type Tunnel = {
   detail?: string
   url: string
 }
-type Feishu = { enabled: boolean; state: 'stopped' | 'connecting' | 'awaiting-chat' | 'connected' | 'disconnected'; appId: string; chatId: string; secretSaved: boolean; notifyTask: boolean; pairingVerification?: 'disabled' | 'not-configured' | 'awaiting-chat' | 'verified'; tunnelNotice?: 'idle' | 'verifying' | 'pending' | 'sent' | 'failed' | 'awaiting-chat' }
+type Feishu = { enabled: boolean; state: 'stopped' | 'connecting' | 'awaiting-chat' | 'connected' | 'disconnected'; appId: string; chatId: string; secretSaved: boolean; notifyTask: boolean; verificationError?: string; pairingVerification?: 'disabled' | 'not-configured' | 'awaiting-chat' | 'verified'; tunnelNotice?: 'idle' | 'verifying' | 'pending' | 'sent' | 'failed' | 'awaiting-chat' }
 interface Snapshot {
   phone: boolean
   phoneDetails: {
@@ -326,11 +326,13 @@ function FeishuSettings({feishu, control, busy}: {feishu: Feishu; control: Contr
       <p>{tr('不需要公网隧道。指定的飞书单聊可控制桌面当前会话，其他会话不能绑定或发指令。', 'No public tunnel is needed. Only the specified Feishu direct chat can control the selected desktop conversation; other chats cannot pair or send commands.')}</p>
       {!feishu.enabled && <p role="status">{tr('请先在 Pix 原生插件市场启用飞书远程桥。', 'Enable Feishu Bridge in the Pix native plugin market first.')}</p>}
       <p role="status">{status[feishu.state]}</p>
-      {feishu.pairingVerification === 'awaiting-chat' && <p role="status">{tr('正在尝试自动验证私聊。若应用无读取会话权限，请在已配置的机器人私聊发送一次 /status。验证会保留，无需每次重启后重新验证。', 'Trying to verify the direct chat automatically. If the app lacks chat-read permission, send /status once in the configured bot DM. Verification is remembered across restarts.')}</p>}
+      {feishu.pairingVerification === 'awaiting-chat' && <p role="status">{tr('请在配置的机器人私聊发送一次 /url 验证并获取当前公网链接。验证成功后会自动推送，无需每次重启都发指令。', 'Send /url once in the configured bot DM to verify and get the current link. Verification is remembered across restarts.')}</p>}
+      {feishu.tunnelNotice === 'awaiting-chat' && <p role="alert">{tr('公网隧道已就绪，但飞书未确认单聊，链接未发送。请私聊机器人发送 /url，或等待自动重试。', 'The tunnel is ready, but the direct chat is unverified. No link was sent. Send /url to the bot in a DM or wait for a retry.')} {feishu.verificationError}</p>}
+      {feishu.tunnelNotice === 'pending' && <p role="status">{tr('等待飞书确认接收手机端链接。', 'Waiting for Feishu to accept the phone link.')}</p>}
       {feishu.pairingVerification === 'verified' && <p role="status">{tr('私聊已验证。公网隧道就绪后发送手机端链接，同一地址每个自然日发送一次，重启不重复；公网地址变更时会另发新链接。链接含配对码，请勿转发。此功能不受任务通知开关影响。', 'Direct chat verified. The phone link is sent when the tunnel is ready, once per calendar day for an unchanged URL, even across restarts. A new link is sent whenever the public URL changes. Keep this pairing link private. Independent of task notifications.')}</p>}
       {feishu.tunnelNotice === 'verifying' && <p role="status">{tr('正在验证飞书私聊，以便发送手机端链接。', 'Verifying the Feishu direct chat for phone link delivery.')}</p>}
       {feishu.tunnelNotice === 'failed' && <p role="alert">{tr('手机端链接发送失败，15 分钟后自动重试。', 'Phone link delivery failed. Retrying in 15 minutes.')}</p>}
-      {feishu.tunnelNotice === 'sent' && <p role="status">{tr('✓ 今日手机端链接已发送到授权私聊。', '✓ Today’s phone link has been sent to the authorized direct chat.')}</p>}
+      {feishu.tunnelNotice === 'sent' && <p role="status">{tr('✓ 今日手机端链接已发送到授权私聊。需要再次获取时，私聊发送 /url。', '✓ Today’s link was sent to the verified DM. Send /url to request it again.')}</p>}
       <label className="dsw-bridge-consent">
         <input type="checkbox" checked={notifyEnabled} onChange={e => setNotifyTask(e.target.checked)} disabled={busy || !feishu.enabled}/>
         {tr('推送任务完成通知', 'Send task completion notifications')}
@@ -352,7 +354,7 @@ function FeishuSettings({feishu, control, busy}: {feishu: Feishu; control: Contr
         <li><a href="https://open.feishu.cn/app" target="_blank" rel="noreferrer">{tr('飞书开放平台', 'Feishu Open Platform')}</a>{tr('：创建企业自建应用并添加机器人，复制应用凭据。', ': Create a custom enterprise app, add a bot, and copy the app credentials.')}</li>
         <li>{tr('按需开通消息权限，允许接收私聊及发消息（如 im:message、im:message:send_as_bot）。在事件与回调选择长连接，订阅 im.message.receive_v1，发布应用并确保目标用户可使用。', 'Grant direct-message receive and send permissions (e.g. im:message and im:message:send_as_bot). Select long connection under Events & Callbacks, subscribe to im.message.receive_v1, and publish the app for the intended user.')}</li>
         <li>{tr('核对机器人私聊事件的 chat_type 为 p2p，将 message.chat_id（oc_…）填入上方。若没有事件日志，也可在飞书官方 API 调试台以 open_id 给目标用户发送测试消息，从返回的 data.chat_id 获取单聊 ID。不要填群聊 ID 或用户 ID。', 'Verify that the bot’s direct-chat event has chat_type p2p, then enter message.chat_id (oc_…). Without an event log, use Feishu’s official API explorer to send the intended user a test message by open_id and use the returned data.chat_id. Do not enter a group or user ID.')}</li>
-        <li>{tr('保存并启动。如果开发者后台要求先建立长连接，再返回配置事件订阅。从授权私聊发送 /status 完成验证，之后也可发送文本任务或 /stop。', 'Save and start. If the developer console requires an active long connection first, return to it now to finish subscribing. Send /status from the authorized chat to verify it, then use text tasks or /stop.')}</li>
+        <li>{tr('保存并启动。如果开发者后台要求先建立长连接，再返回配置事件订阅。从授权私聊发送 /url 获取链接，或 /status 查询状态。可选订阅 im.chat.access_event.bot_p2p_chat_entered_v1，打开对应单聊时也能验证推送。', 'Save and start. Finish event subscriptions after the long connection is established. Send /url for the link or /status for status. Optionally subscribe to im.chat.access_event.bot_p2p_chat_entered_v1 to verify pairing notices on entering the DM.')}</li>
         <li>{tr('如需使用完成通知中的「查看状态」按钮，请在飞书后台将 card.action.trigger 配置为长连接回调。', 'To use the “View status” button on completion cards, configure card.action.trigger as a long-connection callback in Feishu.')}</li>
       </ol>
     </details>

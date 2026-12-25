@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+from urllib.error import HTTPError
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
@@ -130,8 +131,13 @@ class FeishuPairingRestartTests(unittest.IsolatedAsyncioTestCase):
 
     def _check_notice(self, posts, origin=PUBLIC, token=TOKEN, chat='oc_fixture'):
         self.assertEqual(len(posts), 1)
-        self.assertEqual((posts[0]['receive_id'], posts[0]['msg_type']), (chat, 'text'))
-        self.assertEqual(json.loads(posts[0]['content'])['text'].splitlines()[-1], f'{origin}/?token={token}')
+        self.assertEqual((posts[0]['receive_id'], posts[0]['msg_type']), (chat, 'interactive'))
+        card = json.loads(posts[0]['content'])
+        self.assertEqual(card['header']['template'], 'green')
+        self.assertIn('公网隧道已就绪', card['header']['title']['content'])
+        body = card['elements'][0]['text']['content']
+        self.assertIn('请勿外传', body)
+        self.assertEqual(body.splitlines()[-1], f'{origin}/?token={token}')
 
     async def test_first_live_p2p_persists_proof_then_restart_sends_without_a_new_event(self):
         config_store.update_pix_config(lambda cfg: cfg.update(phone_bridge_token='8' * 8))
@@ -356,6 +362,80 @@ class FeishuPairingRestartTests(unittest.IsolatedAsyncioTestCase):
         task = host._feishu_verify_task
         host._on_tunnel_url(PUBLIC)
         self.assertIs(host._feishu_verify_task, task)
+
+    async def test_chat_http_error_then_entry_event_recovers_without_command_authority(self):
+        host, _ = self._new_host()
+        reflected = json.dumps({'code': 99991672, 'msg': PUBLIC + TOKEN}).encode()
+        failure = HTTPError('https://fixture.invalid', 403, 'denied', {}, BytesIO(reflected))
+        with patch.object(service._AuthorizedFeishu, '_fetch_token', return_value='fixture'), \
+             patch.object(feishu_bridge.urllib.request, 'urlopen', side_effect=failure), \
+             patch.object(feishu_bridge, '_log') as log:
+            await host.startup()
+            await self._finish_autostart(host)
+            await self._settle_verify(host)
+        self.assertNotIn(TOKEN, str(log.call_args_list))
+        details = host.snapshot()['feishuDetails']
+        self.assertEqual(details['tunnelNotice'], 'awaiting-chat')
+        self.assertEqual(details['verificationError'], 'HTTP 403 / API 99991672')
+        bridge = host.feishu
+        handler = feishu_bridge._WsEventHandler(bridge)
+        def event(**changes):
+            payload = {'chat_id': 'oc_fixture', 'operator_id': {'open_id': 'ou_fixture'}, **changes}
+            handler._do_without_validation(json.dumps({
+                'header': {'event_type': feishu_bridge.EV_P2P_ENTERED}, 'event': payload}).encode())
+        event(chat_id='oc_other')
+        event(chat_type='group')
+        event(operator_id={})
+        handler._gen = -1
+        event()
+        self.assertFalse(bridge.notify_pairing)
+        self.assertTrue(bridge._out_q.empty())
+        handler._gen = bridge._ws_gen
+        event()
+        await asyncio.sleep(0)
+        self._check_notice(await self._drain_outbox(bridge))
+        self.assertFalse(bridge.authorized)
+        self.assertEqual(host.snapshot()['feishuDetails']['pairingVerification'], 'verified')
+        self.assertEqual(host.snapshot()['feishuDetails']['verificationError'], '')
+        event()
+        self.assertEqual(await self._drain_outbox(bridge), [])
+
+    async def test_transient_verification_error_retried_without_restart(self):
+        host, _ = self._new_host()
+        with patch.object(service._AuthorizedFeishu, 'verify_p2p_outbound', side_effect=[False, True]) as check:
+            await host.startup()
+            await self._finish_autostart(host)
+            await self._settle_verify(host)
+            host._maybe_notify_feishu_tunnel()
+            self.assertEqual(check.call_count, 1)
+            host._verify_retry_at = 0
+            host._maybe_notify_feishu_tunnel()
+            await self._settle_verify(host)
+            self.assertEqual(check.call_count, 2)
+        self._check_notice(await self._drain_outbox(host.feishu))
+        self.assertFalse(host.feishu.authorized)
+
+    async def test_url_in_verified_chat_without_desktop_session_dedupes_first_but_allows_manual_resend(self):
+        host, _ = self._new_host()
+        await host.startup()
+        await self._finish_autostart(host)
+        await self._settle_verify(host)
+        bridge = host.feishu
+        await host._command(bridge, '/url')
+        self.assertTrue(bridge._out_q.empty())
+        for command in ('/url', '/tunnel'):
+            bridge._on_message_event({'message': {'chat_id': bridge.chat_id, 'chat_type': 'p2p',
+                                      'message_type': 'text', 'content': json.dumps({'text': command})}})
+            for _ in range(4):
+                await asyncio.sleep(0)
+            self._check_notice(await self._drain_outbox(bridge))
+            host._maybe_notify_feishu_tunnel()
+            self.assertEqual(await self._drain_outbox(bridge), [])
+        host.tunnel.url = ''
+        await host._command(bridge, '/url')
+        msg_type, content = bridge._out_q.get_nowait()
+        self.assertEqual(msg_type, 'text')
+        self.assertNotIn(TOKEN, content)
 
     async def test_same_day_restart_does_not_resend_startup_notice(self):
         cfg = {**SAVED, 'verified_p2p': service._feishu_pairing_key(SAVED)}
