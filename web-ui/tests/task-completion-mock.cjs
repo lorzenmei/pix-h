@@ -56,7 +56,15 @@ module.exports = function mockHost({ initial, other, missing, delayed, startedAt
     workstation: async (action, options) => {
       if (action === 'choose') return { paths: ['D:/fixture'] }
       fixture.kit = options
-      return { path: 'E:/Pix-Workstation-test', files: 3, size: 14, skipped: 1, environments: 1, sha256: 'fixture' }
+      fixture.kitRuns = (fixture.kitRuns || 0) + 1
+      return new Promise((resolve, reject) => {
+        fixture.finishKit = () => resolve({ path: 'E:/Pix-Workstation-test', files: 3, size: 14, skipped: 1, environments: 1, sha256: 'fixture' })
+        fixture.failKit = () => reject(new Error('test failure'))
+      })
+    },
+    onWorkstationProgress: handler => {
+      fixture.kitProgress = handler
+      return () => { delete fixture.kitProgress }
     },
     startMigrationDownload: () => new Promise((resolve, reject) => {
       fixture.finishMigration = resolve

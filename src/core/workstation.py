@@ -186,7 +186,7 @@ def pack(roots, out, fast, pix, report):
                     walk(path, prefix)
                 if pix:
                     import migration
-                    report("pix", 0, recipe["files"], recipe["skipped"])
+                    report("pix", recipe["size"], recipe["files"], recipe["skipped"])
                     package = migration.export_zip(work / "pix-data.zip")
                     add(package, "pix-data.zip", package.stat())
                     package.unlink()
@@ -214,9 +214,10 @@ def verify(folder, report, destination=None):
     expected = checksum.read_text(encoding="ascii")
     digest = hashlib.sha256()
     with archive.open("rb") as src:
+        archive_size = os.fstat(src.fileno()).st_size
         while block := src.read(CHUNK):
             digest.update(block)
-            report("verify", src.tell(), 0, 0)
+            report("verify", src.tell(), 0, 0, archive_size)
         if digest.hexdigest() != expected:
             raise ValueError("SHA-256 不匹配，勿上交旧机 / SHA-256 mismatch")
         with zipfile.ZipFile(src) as z:
@@ -241,7 +242,8 @@ def verify(folder, report, destination=None):
                           environments=len(recipe["environments"]), pix=bool(recipe["pix"]))
             if destination is None:
                 return result
-            if shutil.disk_usage(destination).free < sum(i.file_size for i in z.infolist()):
+            restore_size = sum(i.file_size for i in z.infolist())
+            if shutil.disk_usage(destination).free < restore_size:
                 raise OSError("目标磁盘空间不足 / Insufficient free space")
             work = Path(tempfile.mkdtemp(prefix=".partial-", dir=destination))
             try:
@@ -250,7 +252,7 @@ def verify(folder, report, destination=None):
                 def progress(n):
                     nonlocal done
                     done += n
-                    report("restore", done, count, result["skipped"])
+                    report("restore", done, count, result["skipped"], restore_size)
 
                 for item in z.infolist():
                     dest = work / item.filename
@@ -277,13 +279,13 @@ def main():
     last, phase = 0.0, ""
     cancelled = threading.Event()
 
-    def report(stage, size, files, skipped):
+    def report(stage, size, files, skipped, total=None):
         nonlocal last, phase
         if cancelled.is_set():
             raise InterruptedError("已取消 / Cancelled")
         if time.monotonic() - last > 0.35 or phase != stage:
             last, phase = time.monotonic(), stage
-            print(json.dumps(dict(stage=stage, size=size, files=files, skipped=skipped)), flush=True)
+            print(json.dumps(dict(stage=stage, size=size, files=files, skipped=skipped, total=total)), flush=True)
 
     def wait_for_stop():
         os.read(sys.stdin.fileno(), 1)

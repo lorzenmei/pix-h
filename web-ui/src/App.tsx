@@ -173,7 +173,7 @@ function Workspace() {
   const [sideChatOpen, setSideChatOpen] = useState(false)
   const [chatPreferences, setChatPreferences] = useState<ChatPreferences>(defaultChatPreferences)
   const [info, setInfo] = useState<{title:string; body:string}|null>(null)
-  const [workstationOpen, setWorkstationOpen] = useState(false)
+  const [workstation, setWorkstation] = useState<'closed' | 'open' | 'minimized'>('closed')
   const [migrationOpen, setMigrationOpen] = useState(false)
   const migrationDownload = useMigrationDownload()
   const infoRequest = useRef(0)
@@ -1838,7 +1838,7 @@ function Workspace() {
     else if (cmd === 'choose-folder') void window.pixDesktop?.chooseFolder?.().then(path => path ? addProject(path) : undefined).catch(e => showToast(e.message))
     else if (cmd === 'quit') window.pixDesktop?.quit?.()
     else if (cmd === 'about') setInfo({ title: tr('关于 Pix-H', 'About Pix-H'), body: `Pix-H V${version} · Electron / React · Pi RPC` })
-    else if (cmd === 'workstation') setWorkstationOpen(true)
+    else if (cmd === 'workstation') setWorkstation('open')
     else if (cmd === 'migration') setMigrationOpen(true)
     else if (cmd === 'releases') window.open('https://github.com/lorzenmei/pix-h/releases', '_blank', 'noopener,noreferrer')
     else if (cmd === 'reload') window.location.reload()
@@ -1876,7 +1876,9 @@ function Workspace() {
     <>
     <DesktopTitleBar onCommand={openCommand} desktop={Boolean(window.pixDesktop)}/>
     <div className="app-shell">
-      {workstationOpen && <WorkstationDialog onClose={() => setWorkstationOpen(false)} />}
+      {workstation !== 'closed' && <WorkstationDialog minimized={workstation === 'minimized'}
+        onMinimize={() => setWorkstation('minimized')} onRestore={() => setWorkstation('open')}
+        onClose={() => setWorkstation('closed')} />}
       {migrationOpen && <MigrationDialog onClose={() => setMigrationOpen(false)} onToast={showToast}
         exportBusy={migrationDownload.busy} onExport={() => {
           setMigrationOpen(false)

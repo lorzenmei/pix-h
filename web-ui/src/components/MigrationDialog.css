@@ -30,6 +30,24 @@
 .migration-spin { animation: migration-spin 0.9s linear infinite; }
 @keyframes migration-spin { to { transform: rotate(360deg); } }
 
+.pix-dialog > header > .workstation-minimize + button { margin-left: -8px; }
+.workstation-dock {
+  position: fixed; z-index: 99; top: 50%; right: 0; transform: translateY(-50%);
+  display: flex; align-items: center; gap: 8px; padding: 10px 7px 10px 12px;
+  border: 1px solid var(--dsw-alias-border-strong); border-right: 0; border-radius: 13px 0 0 13px;
+  background: var(--dsw-alias-surface); color: var(--dsw-alias-text); box-shadow: var(--dsw-elevation-panel);
+  cursor: pointer; text-align: left; font: inherit; -webkit-app-region: no-drag;
+}
+.workstation-dock:hover { background: var(--dsw-alias-surface-alt); }
+.workstation-dock:focus-visible { outline: 2px solid var(--dsw-alias-accent); outline-offset: -3px; }
+.workstation-dock > svg:first-child { color: var(--dsw-alias-accent); }
+.workstation-dock[data-state="done"] > svg:first-child { color: var(--pix-status-ok); }
+.workstation-dock[data-state="error"] > svg:first-child { color: var(--pix-status-error); }
+.workstation-dock span { display: grid; gap: 3px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.workstation-dock small { font-size: 11px; color: var(--dsw-alias-text-secondary); }
+.workstation-dock > svg:last-child { color: var(--dsw-alias-text-muted); }
+@media (prefers-reduced-motion: reduce) { .workstation-dock .migration-spin { animation: none; } }
+
 .migration-download {
   position: fixed; right: 24px; bottom: 76px; z-index: 110;
   display: grid; gap: 8px; width: min(340px, calc(100vw - 48px));

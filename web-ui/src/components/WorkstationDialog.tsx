@@ -1,20 +1,27 @@
 import { useEffect, useState } from 'react'
-import { ArchiveRestore, FolderPlus, HardDrive, ShieldCheck } from 'lucide-react'
+import { ArchiveRestore, ChevronLeft, CircleAlert, CircleCheck, FolderPlus, HardDrive, Loader2, Minus, ShieldCheck } from 'lucide-react'
 import { tr } from '../i18n'
 import { PixDialog } from './PixDialog'
 import './MigrationDialog.css'
 
 type Action = 'choose' | 'pack' | 'verify' | 'restore'
-type Progress = { stage: 'pack' | 'pix' | 'verify' | 'restore'; size: number; files: number; skipped: number }
+type Progress = { stage: 'pack' | 'pix' | 'verify' | 'restore'; size: number; files: number; skipped: number; total?: number | null }
 type Result = { path: string; sha256: string; files: number; size: number; skipped: number; environments: number; pix: boolean }
 export interface WorkstationBridge {
   workstation?(action: Action | 'cancel', options?: { roots: string[]; fast: boolean; pix: boolean }): Promise<Result | { paths: string[] } | null>
   onWorkstationProgress?(fn: (p: Progress) => void): () => void
 }
 
-const bytes = (n: number) => n < 1048576 ? n.toLocaleString() + ' B' : (n / 1073741824).toFixed(3) + ' GiB'
+function bytes(n: number) {
+  if (n < 1024) return n + ' B'
+  if (n < 1024 ** 2) return (n / 1024).toFixed(1) + ' KiB'
+  if (n < 1024 ** 3) return (n / 1024 ** 2).toFixed(1) + ' MiB'
+  return (n / 1024 ** 3).toFixed(2) + ' GiB'
+}
 
-export function WorkstationDialog({ onClose }: { onClose: () => void }) {
+export function WorkstationDialog({ minimized, onMinimize, onRestore, onClose }: {
+  minimized: boolean; onMinimize: () => void; onRestore: () => void; onClose: () => void
+}) {
   const [roots, setRoots] = useState<string[]>([])
   const [fast, setFast] = useState(false)
   const [pix, setPix] = useState(false)
@@ -38,8 +45,51 @@ export function WorkstationDialog({ onClose }: { onClose: () => void }) {
     finally { setBusy(undefined) }
   }
 
-  return <PixDialog title={tr('工作站迁移与重建', 'Migrate & rebuild workstation')} onClose={() => { if (!busy) onClose() }}>
+  const title = tr('工作站迁移与重建', 'Migrate & rebuild workstation')
+  const label = busy ? (progress ? stages[progress.stage] : tr('等待启动…', 'Waiting…'))
+    : error ? tr('迁移未完成', 'Not completed')
+    : result ? (result.action === 'restore' ? tr('已恢复', 'Restored') : tr('校验通过', 'Verified'))
+    : tr('工作站迁移', 'Workstation')
+  const current = busy ? progress : result
+  const percent = busy && progress?.total ? Math.floor(100 * progress.size / progress.total) + '%' : ''
+  const detail = current && [bytes(current.size), busy && progress?.stage === 'verify' ? ''
+    : current.files.toLocaleString() + ' ' + tr('文件', 'files')].filter(Boolean).join(' · ')
+
+  // Keep the IPC subscription and the original promise alive; only remove the modal layer.
+  if (minimized) {
+    const Icon = busy ? Loader2 : error ? CircleAlert : result ? CircleCheck : HardDrive
+    const restore = tr('还原工作站迁移窗口', 'Restore workstation window')
+    return <button type="button" className="workstation-dock" onClick={onRestore}
+      data-state={busy ? 'busy' : error ? 'error' : result ? 'done' : 'idle'}
+      title={restore} aria-label={[restore, label, percent, detail].filter(Boolean).join(' · ')}>
+      <Icon size={17} className={busy ? 'migration-spin' : undefined} aria-hidden="true"/>
+      <span><strong>{label} {percent}</strong>
+        {detail && <small>{detail}</small>}</span>
+      <ChevronLeft size={13} aria-hidden="true"/>
+    </button>
+  }
+
+  const minimize = tr('最小化到右侧', 'Minimize to right edge')
+  return <PixDialog title={title} onClose={busy ? onMinimize : onClose}
+    headerAction={<button type="button" className="dsw-icon-btn workstation-minimize" title={minimize}
+      aria-label={minimize} onClick={onMinimize}><Minus size={16}/></button>}>
     <div className="migration-body" style={{ overflowWrap: 'anywhere' }}>
+      {busy && <div role="status" className="migration-result">
+        <strong>{label} {percent}</strong> {detail}
+        {busy !== 'choose' && <button className="dsw-btn-secondary" onClick={() => void bridge?.workstation?.('cancel').catch(() => {})}>{tr('取消任务', 'Cancel')}</button>}
+        <small>{tr('请勿关闭 Pix。取消后可能需要等待当前步骤结束。', 'Keep Pix open. Cancellation may wait for this step.')}</small>
+      </div>}
+      {error && <p className="migration-error" role="alert">{error}</p>}
+      {result && <div className="migration-result" role="status">
+        <b>{label}</b>
+        {bytes(result.size)} · {result.files} {tr('文件', 'files')} · {result.environments} {tr('虚拟环境', 'venvs')}
+        <button className="dsw-btn-secondary" onClick={() => void bridge?.openPath?.(result.path)}>{tr('打开目录', 'Open folder')}</button>
+        <small>{result.path}<br/>SHA-256: {result.sha256}</small>
+        <small>{tr('排除项', 'Skipped')}: {result.skipped} · {tr('请检查 excluded.jsonl 与 recipe.json。', 'Review excluded.jsonl and recipe.json.')}</small>
+        {result.action === 'restore' && <small>{tr('项目在 data 下。检查清单后用 PowerShell 运行 .\\Rebuild.ps1 预览，再分步选择 -Tools、-Python、-Npm、-Extensions。',
+          'Projects: data/. Review the recipe, preview .\\Rebuild.ps1 in PowerShell, then opt in to -Tools, -Python, -Npm or -Extensions.')}
+          {result.pix && tr(' 在「帮助 → 打包 / 迁移本地数据」导入 pix-data.zip。', ' Import pix-data.zip via Help → Package / migrate local data.')}</small>}
+      </div>}
       <p className="migration-intro">{tr('仅处理你选择的本地目录。建议先做明日工作包，再为其余资料单独打包。关闭写入中的应用，使用获准的加密硬盘。',
         'Choose local folders. Pack urgent work first, then your other files. Close writers and use authorized encrypted storage.')}</p>
       <section className="migration-card">
@@ -69,22 +119,6 @@ export function WorkstationDialog({ onClose }: { onClose: () => void }) {
           <button className="dsw-btn-secondary" disabled={!!busy} onClick={() => void run('restore')}>{tr('校验并恢复', 'Verify & restore')}</button>
         </div>
       </section>
-      {busy && <div role="status" className="migration-result">
-        {progress ? <>{stages[progress.stage]} · {bytes(progress.size)} · {progress.files} {tr('文件', 'files')}</> : tr('等待选择或启动…', 'Waiting…')}
-        {busy !== 'choose' && <button className="dsw-btn-secondary" onClick={() => void bridge?.workstation?.('cancel').catch(() => {})}>{tr('取消任务', 'Cancel')}</button>}
-        <small>{tr('请勿关闭 Pix。取消后可能需要等待当前步骤结束。', 'Keep Pix open. Cancellation may wait for this step.')}</small>
-      </div>}
-      {error && <p className="migration-error" role="alert">{error}</p>}
-      {result && <div className="migration-result" role="status">
-        <b>{result.action === 'restore' ? tr('已恢复', 'Restored') : tr('校验通过', 'Verified')}</b>
-        {bytes(result.size)} · {result.files} {tr('文件', 'files')} · {result.environments} {tr('虚拟环境', 'venvs')}
-        <button className="dsw-btn-secondary" onClick={() => void bridge?.openPath?.(result.path)}>{tr('打开目录', 'Open folder')}</button>
-        <small>{result.path}<br/>SHA-256: {result.sha256}</small>
-        <small>{tr('排除项', 'Skipped')}: {result.skipped} · {tr('请检查 excluded.jsonl 与 recipe.json。', 'Review excluded.jsonl and recipe.json.')}</small>
-        {result.action === 'restore' && <small>{tr('项目在 data 下。检查清单后用 PowerShell 运行 .\Rebuild.ps1 预览，再分步选择 -Tools、-Python、-Npm、-Extensions。',
-          'Projects: data/. Review the recipe, preview .\Rebuild.ps1 in PowerShell, then opt in to -Tools, -Python, -Npm or -Extensions.')}
-          {result.pix && tr(' 在「帮助 → 打包 / 迁移本地数据」导入 pix-data.zip。', ' Import pix-data.zip via Help → Package / migrate local data.')}</small>}
-      </div>}
       <p className="migration-footnote">{tr('交机前请做第二份独立备份，试恢复并打开文档、运行关键项目。哈希一致不代表没有遗漏，也不能证明来源可信。',
         'Before handoff make a second independent copy and test documents and projects. A matching hash does not guarantee coverage or authenticity.')}</p>
     </div>
