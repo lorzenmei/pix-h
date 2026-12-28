@@ -19,7 +19,12 @@ def main() -> int:
     parser.add_argument("--no-open", action="store_true", help="Do not auto-open browser")
     parser.add_argument("--mcp-artifacts", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--check-startup", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--workstation", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+
+    if args.workstation:
+        import workstation
+        return workstation.main()
 
     if args.check_startup:
         # Exercise the frozen boot hooks and the normal host imports without listening

@@ -177,6 +177,22 @@ async function run() {
 
     await until('document.querySelectorAll(".task-completion-card").length === 1', 'foreground card expiry', 7500)
     assert.match(await js('document.querySelector(".task-completion-stack").textContent'), /Unbound done/)
+    // Workstation jobs stay separate from the existing Pix-only upload/download flow.
+    const clickLabel = async (selector, label) => {
+      const button = 'Array.from(document.querySelectorAll(' + JSON.stringify(selector) + ')).find(b => !b.disabled && b.textContent.trim() === ' + JSON.stringify(label) + ')'
+      await until('!!(' + button + ')')
+      await js('(' + button + ').click()')
+    }
+    await clickLabel('.desktop-menubar button', '帮助')
+    await clickLabel('.desktop-menu-popup button', '工作站迁移与重建')
+    await until('document.querySelector("dialog[open] .dsw-btn-primary")?.disabled')
+    await clickLabel('dialog[open] button', '添加目录')
+    await clickLabel('dialog[open] button', '选择保存位置并打包校验')
+    await until('document.querySelector("dialog[open] .migration-result")?.textContent.includes("E:/Pix-Workstation-test")')
+    assert.deepEqual(await js('taskFixture.kit'), { roots: ['D:/fixture'], fast: false, pix: false })
+    await js('document.querySelector("dialog[open] header button").click()')
+    await until('!document.querySelector("dialog[open]")')
+
     // Migration closes the dialog, keeps progress in the real shell and exposes the saved location.
     const card = 'document.querySelector(".migration-download")'
     async function startMigration() {

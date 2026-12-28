@@ -212,6 +212,9 @@ function installWindowControls(window, backendUrl) {
     return event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame &&
       isPixUrl(event.senderFrame?.url)
   }
+  if (process.platform === 'win32') {
+    require('./workstation.cjs').installWorkstation({ window, ipcMain, dialog, fromPix, findBackendCommand })
+  }
   installMigrationDownload({
     window, ipcMain, fromPix, isPixUrl, origin,
     downloadsPath: () => {

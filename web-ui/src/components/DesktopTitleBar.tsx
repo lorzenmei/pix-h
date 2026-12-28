@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Archive, FolderOpen, History, LogOut, Plus, Info, ExternalLink, PackageOpen, RefreshCcw, Sparkles } from 'lucide-react'
+import { Archive, HardDrive, FolderOpen, History, LogOut, Plus, Info, ExternalLink, PackageOpen, RefreshCcw, Sparkles } from 'lucide-react'
 import { tr } from '../i18n'
 import './DesktopTitleBar.css'
 
@@ -15,11 +15,13 @@ const help = [
   { command: 'update-station', label: '检查更新 (局域网)', key: '', icon: RefreshCcw },
   { command: 'pi-update', label: '检查 Pi CLI 更新', key: '', icon: RefreshCcw },
   { command: 'migration', label: '打包 / 迁移本地数据', key: '', icon: PackageOpen },
+  { command: 'workstation', label: '工作站迁移与重建', key: '', icon: HardDrive },
   { command: 'releases', label: 'Pix-H 更新与发布记录', key: '', icon: ExternalLink },
   { command: 'about', label: '关于 Pix-H', key: '', icon: Info },
 ]
 
 const brandLabels: Record<string, string> = {
+  '工作站迁移与重建': 'Migrate & rebuild workstation',
   '退出 Pix-H': 'Quit Pix-H', 'Pix-H 更新日志': 'Pix-H changelog',
   'Pix-H 更新与发布记录': 'Pix-H releases', '关于 Pix-H': 'About Pix-H',
 }
@@ -80,7 +82,7 @@ export function DesktopTitleBar({ onCommand, desktop = true }: { onCommand: (com
       {popup('file', '文件', desktop ? files : files.filter(item => item.command === 'new'))}
       <button type="button" onClick={() => run('desktop-settings')}>{tr('设置')}</button>
       <button type="button" onClick={() => run('advanced')}>{tr('高级')}</button>
-      {popup('help', '帮助', help)}
+      {popup('help', '帮助', desktop && window.pixDesktop?.workstation ? help : help.filter(item => item.command !== 'workstation'))}
     </nav>
   </header>
 }

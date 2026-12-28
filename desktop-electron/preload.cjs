@@ -15,6 +15,12 @@ if (process.platform === 'win32') {
 
 contextBridge.exposeInMainWorld('pixDesktop', {
   ...(process.platform === 'win32' ? {
+    workstation(action, options) { return ipcRenderer.invoke('pix:workstation', action, options) },
+    onWorkstationProgress(fn) {
+      const listener = (_event, data) => fn(data)
+      ipcRenderer.on('pix:workstation:progress', listener)
+      return () => ipcRenderer.removeListener('pix:workstation:progress', listener)
+    },
     captureScreenshot(language, theme) {
       // Only allow a synchronous request from the actual click or shortcut dispatch.
       if (!captureGesture?.eventPhase) return Promise.resolve(null)

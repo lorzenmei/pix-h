@@ -35,6 +35,7 @@ import { PixDialog } from './components/PixDialog'
 import { AdvancedMenu, SettingsMenu, isDesktopPanel, panelLabels, type DesktopPanel } from './components/AdvancedMenu'
 import { type AdvancedSettings } from './components/AdvancedOptions'
 import { DesktopTitleBar } from './components/DesktopTitleBar'
+import { WorkstationDialog, type WorkstationBridge } from './components/WorkstationDialog'
 import { MigrationDialog } from './components/MigrationDialog'
 import { MigrationDownload, useMigrationDownload, type MigrationProgress } from './components/MigrationDownload'
 import { ConversationPreferences, defaultChatPreferences } from './components/ConversationPreferences'
@@ -74,7 +75,7 @@ function isBridgePlugin(id: string): boolean {
 
 declare global {
   interface Window {
-    pixDesktop?: {
+    pixDesktop?: WorkstationBridge & {
       setLanguage?(lang: string): void
       setTheme?(theme: 'dark' | 'light'): void
       setUnreadCount?(count: number): void
@@ -172,6 +173,7 @@ function Workspace() {
   const [sideChatOpen, setSideChatOpen] = useState(false)
   const [chatPreferences, setChatPreferences] = useState<ChatPreferences>(defaultChatPreferences)
   const [info, setInfo] = useState<{title:string; body:string}|null>(null)
+  const [workstationOpen, setWorkstationOpen] = useState(false)
   const [migrationOpen, setMigrationOpen] = useState(false)
   const migrationDownload = useMigrationDownload()
   const infoRequest = useRef(0)
@@ -1836,6 +1838,7 @@ function Workspace() {
     else if (cmd === 'choose-folder') void window.pixDesktop?.chooseFolder?.().then(path => path ? addProject(path) : undefined).catch(e => showToast(e.message))
     else if (cmd === 'quit') window.pixDesktop?.quit?.()
     else if (cmd === 'about') setInfo({ title: tr('关于 Pix-H', 'About Pix-H'), body: `Pix-H V${version} · Electron / React · Pi RPC` })
+    else if (cmd === 'workstation') setWorkstationOpen(true)
     else if (cmd === 'migration') setMigrationOpen(true)
     else if (cmd === 'releases') window.open('https://github.com/lorzenmei/pix-h/releases', '_blank', 'noopener,noreferrer')
     else if (cmd === 'reload') window.location.reload()
@@ -1873,6 +1876,7 @@ function Workspace() {
     <>
     <DesktopTitleBar onCommand={openCommand} desktop={Boolean(window.pixDesktop)}/>
     <div className="app-shell">
+      {workstationOpen && <WorkstationDialog onClose={() => setWorkstationOpen(false)} />}
       {migrationOpen && <MigrationDialog onClose={() => setMigrationOpen(false)} onToast={showToast}
         exportBusy={migrationDownload.busy} onExport={() => {
           setMigrationOpen(false)

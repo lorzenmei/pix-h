@@ -32,6 +32,7 @@
       "clipboard_paste.cjs",
       "completion_toast.cjs",
       "migration_download.cjs",
+      "workstation.cjs",
       "summary_export.cjs",
       "completion-toast*",
       "screenshot.cjs",

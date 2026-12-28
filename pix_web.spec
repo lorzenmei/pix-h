@@ -17,6 +17,7 @@ _ONEFILE = str(os.environ.get("PIX_BUILD_ONEFILE") or "0").strip() == "1"
 
 _DATAS = [
     (str(_SPEC_ROOT / "web-ui" / "dist"), "web-ui/dist"),
+    (str(_SPEC_ROOT / "src/core/Rebuild.ps1"), "src/core"),
     (str(_SPEC_ROOT / "assets" / "extensions"), "assets/extensions"),
     (str(_SPEC_ROOT / "assets" / "web_plugins"), "assets/web_plugins"),
     (str(_SPEC_ROOT / "src" / "dsh_sidecar"), "src/dsh_sidecar"),

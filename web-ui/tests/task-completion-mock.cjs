@@ -53,6 +53,11 @@ module.exports = function mockHost({ initial, other, missing, delayed, startedAt
   }
   window.pixDesktop = {
     notifyCompletion: value => fixture.notifications.push(value),
+    workstation: async (action, options) => {
+      if (action === 'choose') return { paths: ['D:/fixture'] }
+      fixture.kit = options
+      return { path: 'E:/Pix-Workstation-test', files: 3, size: 14, skipped: 1, environments: 1, sha256: 'fixture' }
+    },
     startMigrationDownload: () => new Promise((resolve, reject) => {
       fixture.finishMigration = resolve
       fixture.failMigration = reject
