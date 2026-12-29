@@ -55,6 +55,10 @@ module.exports = function mockHost({ initial, other, missing, delayed, startedAt
     notifyCompletion: value => fixture.notifications.push(value),
     workstation: async (action, options) => {
       if (action === 'choose') return { paths: ['D:/fixture'] }
+      if (action === 'append') {
+        if (options) throw new Error('only the native picker may supply folders')
+        return { paths: ['D:/missing'], ignored: ['D:/fixture'] }
+      }
       fixture.kit = options
       fixture.kitRuns = (fixture.kitRuns || 0) + 1
       return new Promise((resolve, reject) => {

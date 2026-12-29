@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path, PureWindowsPath
+import queue
 import re
 import shutil
 import stat
@@ -116,26 +117,43 @@ def copy_stream(source, target, tick):
         tick(len(block))
 
 
-def pack(roots, out, fast, pix, report):
+def pack(roots, out, fast, pix, report, take_more=None):
     out = Path(out).resolve(strict=True)
     sources = []
-    for raw in roots:
+    rejected = []
+
+    def register(raw, *, late=False):
         path = Path(raw)
         if not path.is_absolute() or linked(path.lstat()):
             raise ValueError(f"请选择真实目录 / Select a real directory: {path}")
         path = path.resolve(strict=True)
         if (not path.is_dir() or not path.name or Path.home().resolve().is_relative_to(path)
-                or any(secret(part) for part in path.parts)
+                or any(secret(part) for part in path.parts) or (late and path.is_relative_to(work))
                 or out.is_relative_to(path) or any(path.is_relative_to(x) or x.is_relative_to(path) for x in sources)):
             raise ValueError(f"不能选整盘、用户根目录、敏感或重叠目录，输出须在源目录外 / Invalid or overlapping folder: {path}")
+        portable(path.name)
         sources.append(path)
+
+    def receive(final):
+        batch = take_more(final)
+        for raw in batch:
+            try:
+                register(raw, late=True)
+            except (OSError, ValueError) as exc:
+                # A bad late selection must not discard hours of already written data.
+                rejected.append(str(exc))
+        return bool(batch)
+
+    for root in roots:
+        register(root)
     if not sources:
         raise ValueError("请选择来源 / No sources")
     recipe = dict(format="pix-workstation-1", fast=fast, roots={}, files=0, size=0, skipped=0, pix=pix,
                   **inventory())
     work = Path(tempfile.mkdtemp(prefix=".partial-", dir=out))
     try:
-        with (work / ARCHIVE).open("xb") as raw, (work / "excluded.jsonl").open("x", encoding="utf8") as log:
+        checked = hashlib.sha256()
+        with (work / ARCHIVE).open("x+b") as raw, (work / "excluded.jsonl").open("x", encoding="utf8") as log:
             sink = DigestStream(raw)
             with zipfile.ZipFile(sink, "w", strict_timestamps=False) as z:
                 def progress(n):
@@ -180,23 +198,44 @@ def pack(roots, out, fast, pix, report):
                             log.write(json.dumps([reason, arc], ensure_ascii=False) + "\n")
                             recipe["skipped"] += 1
 
-                for i, path in enumerate(sources, 1):
-                    prefix = f"data/{i:02}-{path.name}"
-                    recipe["roots"][prefix] = str(path)
-                    walk(path, prefix)
-                if pix:
-                    import migration
-                    report("pix", recipe["size"], recipe["files"], recipe["skipped"])
-                    package = migration.export_zip(work / "pix-data.zip")
-                    add(package, "pix-data.zip", package.stat())
-                    package.unlink()
+                written = verified = 0
+                while True:
+                    while written < len(sources):
+                        path = sources[written]
+                        prefix = f"data/{written + 1:02}-{path.name}"
+                        recipe["roots"][prefix] = str(path)
+                        walk(path, prefix)
+                        written += 1
+                    if pix and "pix-data.zip" not in z.NameToInfo:
+                        import migration
+                        report("pix", recipe["size"], recipe["files"], recipe["skipped"])
+                        package = migration.export_zip(work / "pix-data.zip")
+                        add(package, "pix-data.zip", package.stat())
+                        package.unlink()
+                    if take_more is None:
+                        break
+                    if receive(False):
+                        continue
+                    # ZIP stays append-only. Read back just the new contiguous bytes,
+                    # resuming both SHA-256 states if more roots arrive during verification.
+                    sink.flush()
+                    raw.seek(verified)
+                    _readback(raw, checked, report)
+                    verified = raw.tell()
+                    if checked.digest() != sink.digest.digest():
+                        raise ValueError("SHA-256 不匹配 / SHA-256 mismatch")
+                    if not receive(True):
+                        report("seal", verified, 0, 0)
+                        break
+                if rejected:
+                    recipe["rejected"] = rejected
                 log.flush()
                 z.write(log.name, "excluded.jsonl")
                 z.writestr("recipe.json", json.dumps(recipe, ensure_ascii=False, indent=2))
         del z  # Release the central directory before re-opening large kits for verification.
         (work / "excluded.jsonl").unlink()
         (work / "SHA256.txt").write_text(sink.digest.hexdigest(), encoding="ascii")
-        result = verify(work, report)
+        result = verify(work, report, _prefix=(verified, checked) if take_more else None)
         final = out / ("Pix-Workstation-" + time.strftime("%Y%m%d-%H%M%S") + "-" + work.name[-8:])
         work.rename(final)
         return dict(result, path=str(final))
@@ -205,19 +244,24 @@ def pack(roots, out, fast, pix, report):
         raise
 
 
-def verify(folder, report, destination=None):
+def _readback(src, digest, report, stage="verify"):
+    archive_size = os.fstat(src.fileno()).st_size
+    while block := src.read(CHUNK):
+        digest.update(block)
+        report(stage, src.tell(), 0, 0, archive_size)
+
+
+def verify(folder, report, destination=None, *, _prefix=None):
     folder = Path(folder)
     archive = folder / ARCHIVE
     checksum = folder / "SHA256.txt"
     if any(linked(p.lstat()) or not p.is_file() for p in (archive, checksum)) or checksum.stat().st_size != 64:
         raise ValueError("迁移包不完整 / Incomplete kit")
     expected = checksum.read_text(encoding="ascii")
-    digest = hashlib.sha256()
+    offset, digest = _prefix or (0, hashlib.sha256())
     with archive.open("rb") as src:
-        archive_size = os.fstat(src.fileno()).st_size
-        while block := src.read(CHUNK):
-            digest.update(block)
-            report("verify", src.tell(), 0, 0, archive_size)
+        src.seek(offset)
+        _readback(src, digest, report, "seal" if _prefix else "verify")
         if digest.hexdigest() != expected:
             raise ValueError("SHA-256 不匹配，勿上交旧机 / SHA-256 mismatch")
         with zipfile.ZipFile(src) as z:
@@ -239,7 +283,8 @@ def verify(folder, report, destination=None):
             if (files != recipe["files"] or size != recipe["size"] or recipe["pix"] != ("pix-data.zip" in z.NameToInfo)):
                 raise ValueError("清单不一致 / Inconsistent recipe")
             result = dict(path=str(folder), files=files, size=size, skipped=int(recipe["skipped"]), sha256=expected,
-                          environments=len(recipe["environments"]), pix=bool(recipe["pix"]))
+                          environments=len(recipe["environments"]), pix=bool(recipe["pix"]),
+                          rejected=[s for s in recipe.get("rejected", []) if isinstance(s, str)])
             if destination is None:
                 return result
             restore_size = sum(i.file_size for i in z.infolist())
@@ -287,15 +332,31 @@ def main():
             last, phase = time.monotonic(), stage
             print(json.dumps(dict(stage=stage, size=size, files=files, skipped=skipped, total=total)), flush=True)
 
-    def wait_for_stop():
-        os.read(sys.stdin.fileno(), 1)
-        cancelled.set()
+    incoming = queue.Queue()
+
+    def listen():
+        # Only one reader. A separate buffer avoids holding stdin's lock on shutdown.
+        try:
+            with open(sys.stdin.fileno(), "rb", closefd=False) as pipe:
+                for line in pipe:
+                    incoming.put(json.loads(line))
+        finally:
+            cancelled.set()
+            incoming.put(None)
+
+    def take_more(final):
+        print(json.dumps({"pullRoots": True, "final": final}), flush=True)
+        batch = incoming.get()
+        if batch is None or cancelled.is_set():
+            raise InterruptedError("已取消 / Cancelled")
+        return batch
 
     try:
         req = json.loads(sys.stdin.buffer.readline())
-        threading.Thread(target=wait_for_stop, daemon=True).start()
+        threading.Thread(target=listen, daemon=True).start()
         if req["action"] == "pack":
-            result = pack(req["roots"], req["out"], req["fast"], req["pix"], report)
+            result = pack(req["roots"], req["out"], req["fast"], req["pix"], report,
+                          take_more if req.get("liveRoots") else None)
         else:
             result = verify(req["folder"], report, req.get("out"))
         print(json.dumps(dict(result=result)), flush=True)

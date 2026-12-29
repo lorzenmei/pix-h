@@ -5,10 +5,10 @@ import { PixDialog } from './PixDialog'
 import './MigrationDialog.css'
 
 type Action = 'choose' | 'pack' | 'verify' | 'restore'
-type Progress = { stage: 'pack' | 'pix' | 'verify' | 'restore'; size: number; files: number; skipped: number; total?: number | null }
-type Result = { path: string; sha256: string; files: number; size: number; skipped: number; environments: number; pix: boolean }
+type Progress = { stage: 'pack' | 'pix' | 'verify' | 'seal' | 'restore'; size: number; files: number; skipped: number; total?: number | null }
+type Result = { path: string; sha256: string; files: number; size: number; skipped: number; environments: number; pix: boolean; rejected?: string[] }
 export interface WorkstationBridge {
-  workstation?(action: Action | 'cancel', options?: { roots: string[]; fast: boolean; pix: boolean }): Promise<Result | { paths: string[] } | null>
+  workstation?(action: Action | 'append' | 'cancel', options?: { roots: string[]; fast: boolean; pix: boolean }): Promise<Result | { paths: string[]; ignored?: string[] } | null>
   onWorkstationProgress?(fn: (p: Progress) => void): () => void
 }
 
@@ -29,14 +29,34 @@ export function WorkstationDialog({ minimized, onMinimize, onRestore, onClose }:
   const [progress, update] = useState<Progress>()
   const [result, setResult] = useState<Result & { action: Action }>()
   const [error, setError] = useState('')
+  const [choosing, setChoosing] = useState(false)
+  const [added, setAdded] = useState(0)
+  const [notice, setNotice] = useState('')
   const bridge = window.pixDesktop
   const stages = { pack: tr('写入项目', 'Packing files'), pix: tr('导出 Pix 数据', 'Exporting Pix'),
-    verify: tr('回读校验', 'Verifying'), restore: tr('还原到新目录', 'Restoring') }
+    verify: tr('回读校验', 'Verifying'), seal: tr('正在封包', 'Finalizing'), restore: tr('还原到新目录', 'Restoring') }
   useEffect(() => bridge?.onWorkstationProgress?.(update), [bridge])
+
+  const packing = busy === 'pack'
+  const canAppend = packing && progress?.stage !== 'seal'
+  async function append() {
+    if (!canAppend || choosing || !bridge?.workstation) return
+    setChoosing(true); setNotice('')
+    try {
+      const value = await bridge.workstation('append')
+      if (!value || !('paths' in value)) return
+      setRoots(old => [...old, ...value.paths])
+      setAdded(n => n + value.paths.length)
+      if (value.ignored?.length) {
+        setNotice(tr('未追加（重复、父子目录重叠或包含输出位置）：', 'Skipped overlapping or output folders: ') + value.ignored.join(' · '))
+      }
+    } catch (e) { setNotice(e instanceof Error ? e.message : String(e)) }
+    finally { setChoosing(false) }
+  }
 
   async function run(action: Action) {
     if (busy || !bridge?.workstation) return
-    setBusy(action); setError(''); update(undefined); setResult(undefined)
+    setBusy(action); setError(''); setNotice(''); setAdded(0); update(undefined); setResult(undefined)
     try {
       const value = await bridge.workstation(action, { roots, fast, pix })
       if (value && 'paths' in value) setRoots(old => [...new Set([...old, ...value.paths])])
@@ -48,19 +68,21 @@ export function WorkstationDialog({ minimized, onMinimize, onRestore, onClose }:
   const title = tr('工作站迁移与重建', 'Migrate & rebuild workstation')
   const label = busy ? (progress ? stages[progress.stage] : tr('等待启动…', 'Waiting…'))
     : error ? tr('迁移未完成', 'Not completed')
+    : result?.rejected?.length ? tr('部分目录未加入', 'Folders omitted')
     : result ? (result.action === 'restore' ? tr('已恢复', 'Restored') : tr('校验通过', 'Verified'))
     : tr('工作站迁移', 'Workstation')
   const current = busy ? progress : result
   const percent = busy && progress?.total ? Math.floor(100 * progress.size / progress.total) + '%' : ''
-  const detail = current && [bytes(current.size), busy && progress?.stage === 'verify' ? ''
+  const detail = current && [bytes(current.size), busy && (progress?.stage === 'verify' || progress?.stage === 'seal') ? ''
     : current.files.toLocaleString() + ' ' + tr('文件', 'files')].filter(Boolean).join(' · ')
 
   // Keep the IPC subscription and the original promise alive; only remove the modal layer.
   if (minimized) {
-    const Icon = busy ? Loader2 : error ? CircleAlert : result ? CircleCheck : HardDrive
+    const warning = error || result?.rejected?.length
+    const Icon = busy ? Loader2 : warning ? CircleAlert : result ? CircleCheck : HardDrive
     const restore = tr('还原工作站迁移窗口', 'Restore workstation window')
     return <button type="button" className="workstation-dock" onClick={onRestore}
-      data-state={busy ? 'busy' : error ? 'error' : result ? 'done' : 'idle'}
+      data-state={busy ? 'busy' : warning ? 'error' : result ? 'done' : 'idle'}
       title={restore} aria-label={[restore, label, percent, detail].filter(Boolean).join(' · ')}>
       <Icon size={17} className={busy ? 'migration-spin' : undefined} aria-hidden="true"/>
       <span><strong>{label} {percent}</strong>
@@ -81,7 +103,9 @@ export function WorkstationDialog({ minimized, onMinimize, onRestore, onClose }:
       </div>}
       {error && <p className="migration-error" role="alert">{error}</p>}
       {result && <div className="migration-result" role="status">
-        <b>{label}</b>
+        {result.rejected?.length ? <p role="alert" className="migration-error">
+          {label} · {tr('已校验的包不含以下追加项：', 'Verified kit excludes: ')}{result.rejected.join(' · ')}
+        </p> : <b>{label}</b>}
         {bytes(result.size)} · {result.files} {tr('文件', 'files')} · {result.environments} {tr('虚拟环境', 'venvs')}
         <button className="dsw-btn-secondary" onClick={() => void bridge?.openPath?.(result.path)}>{tr('打开目录', 'Open folder')}</button>
         <small>{result.path}<br/>SHA-256: {result.sha256}</small>
@@ -94,11 +118,20 @@ export function WorkstationDialog({ minimized, onMinimize, onRestore, onClose }:
         'Choose local folders. Pack urgent work first, then your other files. Close writers and use authorized encrypted storage.')}</p>
       <section className="migration-card">
         <div className="migration-card-head"><span><HardDrive size={15}/>{tr('旧机 · 制作迁移包', 'Old PC · Export')}</span>
-          <button className="dsw-btn-secondary" disabled={!!busy} onClick={() => void run('choose')}><FolderPlus size={14}/>{tr('添加目录', 'Add folders')}</button>
+          <button className="dsw-btn-secondary" disabled={choosing || (!!busy && !canAppend)}
+            onClick={() => void (packing ? append() : run('choose'))}><FolderPlus size={14}/>
+            {packing ? tr('追加目录', 'Add to this kit') : tr('添加目录', 'Add folders')}</button>
         </div>
+        {packing && <p className="migration-note" role="status">
+          {canAppend ? tr('打包和回读时可继续追加，新目录将写入同一个包。', 'Add folders while packing or verifying. They go in this kit.')
+            : tr('已停止接收目录，正在校验最终清单。', 'No more folders. Verifying final index.')}
+          {added > 0 && ' ' + tr('本次追加：', 'Added: ') + added}
+        </p>}
+        {notice && <p role="alert" className="migration-error">{notice}</p>}
         <div className="migration-items">
           {!roots.length && <p className="migration-note">{tr('可多选项目、文档、技能等目录。不要选择整盘或用户根目录。', 'Select projects, documents or skills. Avoid drive and home roots.')}</p>}
-          {roots.map(root => <div key={root} className="migration-item"><span>{root}</span>
+          {roots.map((root, i) => <div key={root} className="migration-item"><span>{root}
+            {packing && i >= roots.length - added && <small> · {tr('本次追加', 'Added')}</small>}</span>
             <button className="dsw-btn-secondary" disabled={!!busy} onClick={() => setRoots(roots.filter(r => r !== root))}>{tr('移除', 'Remove')}</button>
           </div>)}
         </div>

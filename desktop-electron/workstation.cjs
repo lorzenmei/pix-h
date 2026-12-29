@@ -1,8 +1,49 @@
 const { spawn } = require('node:child_process')
 const { createInterface } = require('node:readline')
+const path = require('node:path').win32
+
+function contains(parent, target) {
+  const rel = path.relative(parent, target)
+  return !path.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + path.sep)
+}
+
+// The renderer never supplies new paths. The final handshake waits for an open
+// native picker, then atomically either drains its selection or closes admission.
+function liveRoots(request, choose) {
+  const sources = [...request.roots]
+  let pending = [], picker, sealed = false
+  return {
+    async select(valid) {
+      if (sealed || picker) throw new Error('正在封包或选择目录 / Sealing or choosing folders')
+      picker = (async () => {
+        const selected = await choose('追加到当前迁移包 / Add to this kit', true)
+        if (!valid()) throw new Error('任务已结束 / Job ended')
+        const paths = [], ignored = []
+        for (const dir of selected) {
+          if (contains(dir, request.out) || sources.some(p => contains(p, dir) || contains(dir, p))) {
+            ignored.push(dir)
+          } else {
+            sources.push(dir)
+            pending.push(dir)
+            paths.push(dir)
+          }
+        }
+        return { paths, ignored }
+      })()
+      try { return await picker } finally { picker = null }
+    },
+    async pull(final) {
+      if (final && picker) await picker.catch(() => {})
+      const batch = pending
+      pending = []
+      if (final && !batch.length) sealed = true
+      return batch
+    },
+  }
+}
 
 // One isolated sidecar, no new local HTTP or remote workspace file endpoints.
-function run(spec, request, progress, signal) {
+function run(spec, request, progress, signal, queue) {
   return new Promise((resolve, reject) => {
     const args = [...spec.args.slice(0, spec.args.indexOf('--port')), '--workstation']
     const child = spawn(spec.cmd, args, {
@@ -17,6 +58,11 @@ function run(spec, request, progress, signal) {
     lines.on('line', line => {
       let message
       try { message = JSON.parse(line) } catch { return }
+      if (message?.pullRoots && queue) {
+        queue.pull(message.final).then(paths => {
+          if (!signal.aborted && child.stdin.writable) child.stdin.write(JSON.stringify(paths) + '\n')
+        })
+      }
       if (message?.stage) progress(message)
       if (message?.error) error = message.error
       if (message?.result) result = message.result
@@ -41,6 +87,13 @@ function installWorkstation({ window, ipcMain, dialog, fromPix, findBackendComma
   ipcMain.handle('pix:workstation', async (event, action, options) => {
     if (!fromPix(event) || !window.isFocused()) throw new Error('Local window required')
     if (action === 'cancel') { active?.abort(); return null }
+    if (action === 'append') {
+      const job = active
+      if (!job?.queue || job.signal.aborted) throw new Error('当前没有可追加的打包任务 / No active export')
+      const selection = await job.queue.select(() => active === job && !job.signal.aborted && fromPix(event))
+      for (const dir of selection.paths) approved.add(dir)
+      return selection
+    }
     if (active) throw new Error('Busy')
     const controller = active = new AbortController()
     try {
@@ -65,9 +118,13 @@ function installWorkstation({ window, ipcMain, dialog, fromPix, findBackendComma
         request.out = out
       }
       if (controller.signal.aborted || !fromPix(event)) return null
+      if (action === 'pack') {
+        controller.queue = liveRoots(request, choose)
+        request.liveRoots = true
+      }
       return await run(findBackendCommand(), request, data => {
         if (!window.isDestroyed() && fromPix(event)) event.sender.send('pix:workstation:progress', data)
-      }, controller.signal)
+      }, controller.signal, controller.queue)
     } finally { active = null }
   })
   window.once('closed', () => {
