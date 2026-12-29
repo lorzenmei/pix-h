@@ -6,7 +6,10 @@ import './MigrationDialog.css'
 
 type Action = 'choose' | 'pack' | 'verify' | 'restore'
 type Progress = { stage: 'pack' | 'pix' | 'verify' | 'seal' | 'restore'; size: number; files: number; skipped: number; total?: number | null }
-type Result = { path: string; sha256: string; files: number; size: number; skipped: number; environments: number; pix: boolean; rejected?: string[] }
+type Result = {
+  path: string; sha256: string; files: number; size: number; skipped: number; environments: number; pix: boolean
+  rejected?: string[]; unavailable?: number; unavailableExamples?: string[]
+}
 export interface WorkstationBridge {
   workstation?(action: Action | 'append' | 'cancel', options?: { roots: string[]; fast: boolean; pix: boolean }): Promise<Result | { paths: string[]; ignored?: string[] } | null>
   onWorkstationProgress?(fn: (p: Progress) => void): () => void
@@ -68,6 +71,7 @@ export function WorkstationDialog({ minimized, onMinimize, onRestore, onClose }:
   const title = tr('工作站迁移与重建', 'Migrate & rebuild workstation')
   const label = busy ? (progress ? stages[progress.stage] : tr('等待启动…', 'Waiting…'))
     : error ? tr('迁移未完成', 'Not completed')
+    : result?.unavailable ? tr('有未读取项', 'Unreadable items')
     : result?.rejected?.length ? tr('部分目录未加入', 'Folders omitted')
     : result ? (result.action === 'restore' ? tr('已恢复', 'Restored') : tr('校验通过', 'Verified'))
     : tr('工作站迁移', 'Workstation')
@@ -78,7 +82,7 @@ export function WorkstationDialog({ minimized, onMinimize, onRestore, onClose }:
 
   // Keep the IPC subscription and the original promise alive; only remove the modal layer.
   if (minimized) {
-    const warning = error || result?.rejected?.length
+    const warning = error || result?.unavailable || result?.rejected?.length
     const Icon = busy ? Loader2 : warning ? CircleAlert : result ? CircleCheck : HardDrive
     const restore = tr('还原工作站迁移窗口', 'Restore workstation window')
     return <button type="button" className="workstation-dock" onClick={onRestore}
@@ -103,9 +107,17 @@ export function WorkstationDialog({ minimized, onMinimize, onRestore, onClose }:
       </div>}
       {error && <p className="migration-error" role="alert">{error}</p>}
       {result && <div className="migration-result" role="status">
-        {result.rejected?.length ? <p role="alert" className="migration-error">
-          {label} · {tr('已校验的包不含以下追加项：', 'Verified kit excludes: ')}{result.rejected.join(' · ')}
-        </p> : <b>{label}</b>}
+        {!!result.unavailable && <div role="alert" className="migration-error">
+          {result.action === 'restore' ? tr('已恢复包内数据', 'Restored available data') : tr('已校验包内数据', 'Verified available data')}
+          {' · '}{tr('打包时未能读取', 'Unreadable during export: ')} {result.unavailable} {tr('项', 'items')}
+          {result.unavailableExamples?.map((name, i) => <div key={i}>{name}</div>)}
+          {tr('请查看 excluded.jsonl 中的 unavailable 记录。交机前确认是否需要关闭占用程序后补打。',
+            'Review unavailable entries in excluded.jsonl. Close locking apps and back up missing work before handoff.')}
+        </div>}
+        {!!result.rejected?.length && <p role="alert" className="migration-error">
+          {tr('已校验的包不含以下追加项：', 'Verified kit excludes: ')}{result.rejected.join(' · ')}
+        </p>}
+        {!result.unavailable && !result.rejected?.length && <b>{label}</b>}
         {bytes(result.size)} · {result.files} {tr('文件', 'files')} · {result.environments} {tr('虚拟环境', 'venvs')}
         <button className="dsw-btn-secondary" onClick={() => void bridge?.openPath?.(result.path)}>{tr('打开目录', 'Open folder')}</button>
         <small>{result.path}<br/>SHA-256: {result.sha256}</small>

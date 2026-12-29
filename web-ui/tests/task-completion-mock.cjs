@@ -62,7 +62,7 @@ module.exports = function mockHost({ initial, other, missing, delayed, startedAt
       fixture.kit = options
       fixture.kitRuns = (fixture.kitRuns || 0) + 1
       return new Promise((resolve, reject) => {
-        fixture.finishKit = () => resolve({ path: 'E:/Pix-Workstation-test', files: 3, size: 14, skipped: 1, environments: 1, sha256: 'fixture' })
+        fixture.finishKit = (extra = {}) => resolve({ path: 'E:/Pix-Workstation-test', files: 3, size: 14, skipped: 1, environments: 1, sha256: 'fixture', ...extra })
         fixture.failKit = () => reject(new Error('test failure'))
       })
     },

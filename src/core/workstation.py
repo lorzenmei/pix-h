@@ -1,6 +1,7 @@
 """Local Windows workstation kits. No HTTP endpoint, shell commands or project imports."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 import hashlib
 import json
 import os
@@ -17,6 +18,7 @@ import zipfile
 
 CHUNK = 2 ** 20
 ARCHIVE = "workstation.zip"
+SOURCE_UNAVAILABLE = (PermissionError, FileNotFoundError, NotADirectoryError, IsADirectoryError)
 SECRET = {".ssh", ".aws", ".gnupg", ".azure", ".kube", ".npmrc", ".pypirc", ".netrc",
           ".git-credentials", "auth.json", "credentials.json", "id_rsa", "id_ed25519", "id_ecdsa"}
 CACHE = {"node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
@@ -149,6 +151,7 @@ def pack(roots, out, fast, pix, report, take_more=None):
     if not sources:
         raise ValueError("请选择来源 / No sources")
     recipe = dict(format="pix-workstation-1", fast=fast, roots={}, files=0, size=0, skipped=0, pix=pix,
+                  unavailable=0, unavailableExamples=[],
                   **inventory())
     work = Path(tempfile.mkdtemp(prefix=".partial-", dir=out))
     try:
@@ -160,11 +163,37 @@ def pack(roots, out, fast, pix, report, take_more=None):
                     recipe["size"] += n
                     report("pack", recipe["size"], recipe["files"], recipe["skipped"])
 
+                def exclude(arc, reason):
+                    log.write(json.dumps([reason, arc], ensure_ascii=False) + "\n")
+                    recipe["skipped"] += 1
+
+                def unavailable(arc, exc):
+                    code = getattr(exc, "winerror", None) or exc.errno
+                    exclude(arc, f"unavailable:{type(exc).__name__}:{code}")
+                    recipe["unavailable"] += 1
+                    if len(recipe["unavailableExamples"]) < 3:
+                        recipe["unavailableExamples"].append(arc)
+
                 def add(path, name, info):
-                    entry = zipfile.ZipInfo.from_file(path, name, strict_timestamps=False)
-                    with path.open("rb") as src, z.open(entry, "w", force_zip64=True) as dest:
+                    # Probe the source before writing even a ZIP header. Never swallow
+                    # output errors or leave a zero-byte/partial copy of a locked file.
+                    with ExitStack() as stack:
+                        try:
+                            entry = zipfile.ZipInfo.from_file(path, name, strict_timestamps=False)
+                            src = stack.enter_context(path.open("rb"))
+                            first = src.read(CHUNK)
+                        except SOURCE_UNAVAILABLE as exc:
+                            if name == "pix-data.zip":
+                                raise
+                            unavailable(name, exc)
+                            return
                         start = recipe["size"]
-                        copy_stream(src, dest, progress)
+                        with z.open(entry, "w", force_zip64=True) as dest:
+                            if first:
+                                dest.write(first)
+                                progress(len(first))
+                            if len(first) == CHUNK:
+                                copy_stream(src, dest, progress)
                         after = path.lstat()
                         if (info.st_size != recipe["size"] - start or info.st_mtime_ns != after.st_mtime_ns
                                 or linked(after) or not os.path.samestat(os.fstat(src.fileno()), after)):
@@ -172,20 +201,38 @@ def pack(roots, out, fast, pix, report, take_more=None):
                     recipe["files"] += 1
 
                 def walk(directory, prefix):
+                    try:
+                        names = os.listdir(directory)
+                    except SOURCE_UNAVAILABLE as exc:
+                        unavailable(prefix + "/", exc)
+                        return
                     z.mkdir(portable(prefix) + "/")
-                    for path in directory.iterdir():
+                    for name in names:
                         progress(0)
-                        arc = f"{prefix}/{path.name}"
-                        info = path.lstat()
+                        path = directory / name
+                        arc = f"{prefix}/{name}"
+                        try:
+                            info = path.lstat()
+                        except SOURCE_UNAVAILABLE as exc:
+                            unavailable(arc, exc)
+                            continue
                         reason = None
                         if linked(info):
                             reason = "link/reparse"
                         elif secret(path.name):
                             reason = "sensitive-name"
                         elif stat.S_ISDIR(info.st_mode):
-                            venv = (path / "pyvenv.cfg").is_file()
+                            try:
+                                venv = (path / "pyvenv.cfg").is_file()
+                            except SOURCE_UNAVAILABLE as exc:
+                                # An inaccessible marker does not imply that the directory is unreadable.
+                                unavailable(arc + " [venv inventory]", exc)
+                                venv = False
                             if venv:
-                                recipe["environments"].append(environment(path, arc))
+                                try:
+                                    recipe["environments"].append(environment(path, arc))
+                                except SOURCE_UNAVAILABLE as exc:
+                                    unavailable(arc + " [venv inventory]", exc)
                             if fast and (venv or path.name.casefold() in CACHE):
                                 reason = "environment/cache"
                             else:
@@ -195,8 +242,7 @@ def pack(roots, out, fast, pix, report, take_more=None):
                         else:
                             reason = "special-file"
                         if reason:
-                            log.write(json.dumps([reason, arc], ensure_ascii=False) + "\n")
-                            recipe["skipped"] += 1
+                            exclude(arc, reason)
 
                 written = verified = 0
                 while True:
@@ -233,7 +279,8 @@ def pack(roots, out, fast, pix, report, take_more=None):
                 z.write(log.name, "excluded.jsonl")
                 z.writestr("recipe.json", json.dumps(recipe, ensure_ascii=False, indent=2))
         del z  # Release the central directory before re-opening large kits for verification.
-        (work / "excluded.jsonl").unlink()
+        if not recipe["unavailable"]:
+            (work / "excluded.jsonl").unlink()
         (work / "SHA256.txt").write_text(sink.digest.hexdigest(), encoding="ascii")
         result = verify(work, report, _prefix=(verified, checked) if take_more else None)
         final = out / ("Pix-Workstation-" + time.strftime("%Y%m%d-%H%M%S") + "-" + work.name[-8:])
@@ -284,6 +331,8 @@ def verify(folder, report, destination=None, *, _prefix=None):
                 raise ValueError("清单不一致 / Inconsistent recipe")
             result = dict(path=str(folder), files=files, size=size, skipped=int(recipe["skipped"]), sha256=expected,
                           environments=len(recipe["environments"]), pix=bool(recipe["pix"]),
+                          unavailable=int(recipe.get("unavailable", 0)),
+                          unavailableExamples=[s for s in recipe.get("unavailableExamples", [])[:3] if isinstance(s, str)],
                           rejected=[s for s in recipe.get("rejected", []) if isinstance(s, str)])
             if destination is None:
                 return result
