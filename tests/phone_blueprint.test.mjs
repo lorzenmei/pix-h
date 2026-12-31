@@ -89,7 +89,11 @@ test('phone blueprint: narrow and wide layouts, stale progress and live action t
       <iframe src="phone.html?token=fixture" width="360" height="720"></iframe>
       <iframe src="phone.html?token=fixture" width="1100" height="740"></iframe>`)
     const env = { ...process.env, HOME: dir, USERPROFILE: dir, APPDATA: dir, LOCALAPPDATA: dir, TMP: dir, TEMP: dir }
-    const run = spawnSync(chrome, ['--headless', '--window-size=1600,1024', '--disable-background-networking',
+    const run = spawnSync(chrome, ['--headless',
+      // Ubuntu CI runners restrict unprivileged user namespaces; the page is a local
+      // synthetic fixture with all network resolution disabled, so no sandbox is safe here.
+      ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
+      '--window-size=1600,1024', '--disable-background-networking',
       '--disable-sync', '--no-first-run',
       '--disable-extensions', '--host-resolver-rules=MAP * ~NOTFOUND', '--user-data-dir=' + join(dir, 'profile'),
       '--virtual-time-budget=2500', '--dump-dom', pathToFileURL(page).href], { env, encoding: 'utf8', timeout: 20000 })

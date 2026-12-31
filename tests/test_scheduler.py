@@ -59,7 +59,8 @@ class SchedulerRuntimeTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.base = Path(self.tmp)
-        self.enterContext(patch.multiple(config_store, PIX_DIR=self.base / "pix", PIX_CONFIG_FILE=self.base / "pix" / "config.json"))
+        self.enterContext(patch.multiple(config_store, PIX_DIR=self.base / "pix", PIX_CONFIG_FILE=self.base / "pix" / "config.json",
+                                         PI_AGENT_DIR=self.base / "agent"))
         (self.base / "pix").mkdir()
         store.SCHEDULED_TASKS_FILE = self.base / "pix" / "scheduled_tasks.json"
         self.enterContext(patch.object(store, "SCHEDULED_TASKS_FILE", store.SCHEDULED_TASKS_FILE))
@@ -154,7 +155,8 @@ class SchedulerRoutesTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.base = Path(self.tmp)
-        self.enterContext(patch.multiple(config_store, PIX_DIR=self.base / "pix", PIX_CONFIG_FILE=self.base / "pix" / "config.json"))
+        self.enterContext(patch.multiple(config_store, PIX_DIR=self.base / "pix", PIX_CONFIG_FILE=self.base / "pix" / "config.json",
+                                         PI_AGENT_DIR=self.base / "agent"))
         (self.base / "pix").mkdir()
         self.enterContext(patch.object(store, "SCHEDULED_TASKS_FILE", self.base / "pix" / "scheduled_tasks.json"))
         self.run_now_calls = []

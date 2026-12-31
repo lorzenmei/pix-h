@@ -69,7 +69,7 @@ export function WorkstationDialog({ minimized, onMinimize, onRestore, onClose }:
   }
 
   const title = tr('工作站迁移与重建', 'Migrate & rebuild workstation')
-  const label = busy ? (progress ? stages[progress.stage] : tr('等待启动…', 'Waiting…'))
+  const label = busy ? (progress ? stages[progress.stage] : tr('等待启动', 'Waiting'))
     : error ? tr('迁移未完成', 'Not completed')
     : result?.unavailable ? tr('有未读取项', 'Unreadable items')
     : result?.rejected?.length ? tr('部分目录未加入', 'Folders omitted')
