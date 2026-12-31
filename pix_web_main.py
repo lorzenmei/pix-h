@@ -17,7 +17,10 @@ def main() -> int:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=3088)
     parser.add_argument("--no-open", action="store_true", help="Do not auto-open browser")
-    parser.add_argument("--mcp-artifacts", action="store_true", help=argparse.SUPPRESS)
+    mcp = parser.add_mutually_exclusive_group()
+    for service in ("artifacts", "scheduler", "computer-use", "ssh"):
+        mcp.add_argument(f"--mcp-{service}", dest="mcp", action="store_const",
+                         const=service, help=argparse.SUPPRESS)
     parser.add_argument("--check-startup", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--workstation", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -43,9 +46,17 @@ def main() -> int:
             print(f"PIX_HOST_CHECK_OK semantic_version={semantic_version.__version__}", flush=True)
         return 0
 
-    if args.mcp_artifacts:
-        import artifacts_mcp_server
-        artifacts_mcp_server.main()
+    if args.mcp:
+        # Keep imports explicit so PyInstaller includes each stdio entry point.
+        if args.mcp == "scheduler":
+            import scheduler_mcp_server as server
+        elif args.mcp == "computer-use":
+            import computer_use_mcp_server as server
+        elif args.mcp == "ssh":
+            import ssh_mcp_server as server
+        else:
+            import artifacts_mcp_server as server
+        server.main()
         return 0
 
     import pix_web_server

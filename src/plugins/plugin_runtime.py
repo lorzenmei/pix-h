@@ -258,6 +258,7 @@ def ensure_portable_plugins_installed(force: bool = False) -> dict:
         _INSTALLED_RESULT_CACHE is not None
         and not force
         and (real_mcp_dir / "scheduler_mcp_server.py").is_file()
+        and (real_mcp_dir / "scheduled_tasks_store.py").is_file()
         and (real_mcp_dir / "subagent_mcp_server.py").is_file()
         and (real_mcp_dir / "superagent_mcp_server.py").is_file()
         and (real_mcp_dir / "ssh_mcp_server.py").is_file()
@@ -326,13 +327,18 @@ def ensure_portable_plugins_installed(force: bool = False) -> dict:
     local_py = _find_fast_local_python()
     mcp_host_exe: Path | None = None
     if local_py is None and getattr(sys, "frozen", False):
-        mcp_host_exe = mcp_dir / "pix_mcp_host.exe"
-        try:
-            src_exe = Path(sys.executable).resolve()
-            if not mcp_host_exe.is_file() or mcp_host_exe.stat().st_size != src_exe.stat().st_size:
-                shutil.copy2(src_exe, mcp_host_exe)
-        except OSError:
-            mcp_host_exe = Path(sys.executable).resolve()
+        src_exe = Path(sys.executable).resolve()
+        support = Path(getattr(sys, "_MEIPASS", "")).resolve()
+        # All onedir MCP commands need the original adjacent support files.
+        if support in (src_exe.parent, src_exe.parent / "_internal"):
+            mcp_host_exe = src_exe
+        else:
+            mcp_host_exe = mcp_dir / "pix_mcp_host.exe"
+            try:
+                if not mcp_host_exe.is_file() or mcp_host_exe.stat().st_size != src_exe.stat().st_size:
+                    shutil.copy2(src_exe, mcp_host_exe)
+            except OSError:
+                mcp_host_exe = src_exe
     else:
         # 若本机已有原生 Python, 清理旧的 110MB pix_mcp_host.exe 释放磁盘并避免误调用
         stale_host = mcp_dir / "pix_mcp_host.exe"
@@ -363,15 +369,8 @@ def ensure_portable_plugins_installed(force: bool = False) -> dict:
                 "env": {"PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"},
             }
         elif mcp_host_exe is not None:
-            command = mcp_host_exe
-            if srv_key == "pix-artifacts":
-                # An onedir host must keep its _internal directory beside the exe.
-                exe = Path(sys.executable).resolve()
-                support = Path(getattr(sys, "_MEIPASS", "")).resolve()
-                if support in (exe.parent, exe.parent / "_internal"):
-                    command = exe
             entry = {
-                "command": str(command.resolve()).replace("\\", "/"),
+                "command": str(mcp_host_exe.resolve()).replace("\\", "/"),
                 "args": [cli_flag],
                 "exposure": "direct",
                 "timeout": 300,

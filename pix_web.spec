@@ -35,10 +35,11 @@ _DATAS += copy_metadata('semantic-version')
 _DATAS.extend(collect_notices(_SPEC_ROOT))
 
 # Native Python MCP runs out of the deployed directory, not PyInstaller's PYZ.
-# Ship only the core source closure needed by its media/ASR tool.
+# Include modules imported by the deployed scheduler and SSH scripts as well.
+_DATAS.append((str(_SPEC_ROOT / 'src/agents/scheduled_tasks_store.py'), 'src/agents'))
 _DATAS.extend((str(_SPEC_ROOT / "src" / "core" / module), "src/core") for module in (
     "config_store.py", "model_capabilities.py", "request_coordinator.py", "media_executor.py",
-    "provider_model_tasks.py", "audio_transcription.py",
+    "provider_model_tasks.py", "audio_transcription.py", "ssh_remote_store.py", "ssh_remote_exec.py",
 ))
 
 _BINARIES = []
